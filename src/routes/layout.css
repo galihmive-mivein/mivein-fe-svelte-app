@@ -1,2 +1,8 @@
 @import 'tailwindcss';
-@plugin '@tailwindcss/typography';
+
+/* Opsi tambahan untuk styling dasar */
+body {
+	background-color: #09090b; /* zinc-950 */
+	color: #f4f4f5;
+	font-family: ui-sans-serif, system-ui, sans-serif;
+}

@@ -1,0 +1,2 @@
+repomix -o mivein-fe.md --style markdown --ignore ".env,*.md,node_modules,.output,.vercel,.netlify,.wrangler,.svelte-kit,build,.DS_Store,Thumbs.db,vite.config.js.timestamp-*,vite.config.ts.timestamp-*"
+repomix -o mivein-fe.md --style markdown
