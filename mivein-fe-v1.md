@@ -37,18 +37,19 @@ The content is organized as follows:
 ```
 docs/
   ui.excalidraw
+public/
+  _headers
+  _redirects
 src/
   lib/
     assets/
       favicon.svg
     components/
       chaos.svelte
-    server/
-      db/
-        index.ts
-        schema.ts
     index.ts
   routes/
+    dashboard/
+      +page.svelte
     +layout.svelte
     +page.svelte
     layout.css
@@ -63,11 +64,9 @@ static/
 .gitignore
 .npmrc
 .prettierignore
-compose.yaml
-dockerfile
-drizzle.config.ts
 eslint.config.js
 package.json
+pnpm-workspace.yaml
 prettier.config.js
 repomix.config.json
 tsconfig.json
@@ -75,6 +74,112 @@ vite.config.ts
 ```
 
 # Files
+
+## File: public/_headers
+```
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/*.svg
+  Cache-Control: public, max-age=604800, immutable
+```
+
+## File: public/_redirects
+```
+# public/_redirects
+/*    /index.html   200
+```
+
+## File: src/routes/dashboard/+page.svelte
+```svelte
+<script lang="ts">
+	import { onMount, onDestroy } from 'svelte';
+	import { env } from '../../env';
+
+	interface SystemMetrics {
+		cpu_usage?: number;
+		memory_usage?: number;
+		uptime?: string;
+		status?: string;
+		[key: string]: unknown;
+	}
+
+	let metrics = $state<SystemMetrics | null>(null);
+	let statusMessage = $state('');
+	let isTriggering = $state(false);
+	let eventSource: EventSource | null = null;
+
+	onMount(() => {
+		eventSource = new EventSource(`${env.API_BASE_URL}/api/v1/stream/metrics`);
+
+		eventSource.onmessage = (event: MessageEvent<string>) => {
+			try {
+				metrics = JSON.parse(event.data) as SystemMetrics;
+			} catch (err) {
+				console.error('Failed to parse SSE payload:', err);
+			}
+		};
+
+		eventSource.onerror = () => {
+			statusMessage = 'Koneksi stream terputus, mencoba menghubungkan ulang...';
+		};
+	});
+
+	onDestroy(() => {
+		eventSource?.close();
+	});
+
+	async function triggerChaos(target: string, action: string) {
+		isTriggering = true;
+		statusMessage = '';
+
+		try {
+			const response = await fetch(`${env.API_BASE_URL}/api/v1/chaos/trigger`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ target, action })
+			});
+
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+			}
+
+			const result = (await response.json()) as { message?: string };
+			statusMessage = result.message || 'Chaos berhasil diinjeksikan.';
+		} catch (err) {
+			statusMessage = `Gagal mengirim perintah chaos: ${err instanceof Error ? err.message : 'Unknown error'}`;
+		} finally {
+			isTriggering = false;
+		}
+	}
+</script>
+
+<!-- Pastikan seluruh state & fungsi di atas dipakai di markup komponen Anda -->
+<div class="space-y-4">
+	{#if statusMessage}
+		<p class="text-sm text-amber-400">{statusMessage}</p>
+	{/if}
+
+	{#if metrics}
+		<pre class="text-xs">{JSON.stringify(metrics, null, 2)}</pre>
+	{:else}
+		<p class="text-sm opacity-70">Menunggu stream metrik dari backend...</p>
+	{/if}
+
+	<button
+		type="button"
+		disabled={isTriggering}
+		onclick={() => triggerChaos('nomad-node', 'restart')}
+		class="rounded bg-red-600 px-4 py-2 text-white disabled:opacity-50"
+	>
+		{isTriggering ? 'Mengirim...' : 'Inject Chaos'}
+	</button>
+</div>
+```
 
 ## File: docs/ui.excalidraw
 ```
@@ -230,7 +335,6 @@ vite.config.ts
 		CheckCircle2,
 		ArrowRight,
 		X,
-		Box,
 		Network,
 		MemoryStick,
 		PackageX,
@@ -1785,31 +1889,6 @@ vite.config.ts
 {/if}
 ```
 
-## File: src/lib/server/db/index.ts
-```typescript
-import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
-import * as schema from './schema';
-import { DATABASE_URL } from '$app/env/private';
-
-if (!DATABASE_URL) throw new Error('DATABASE_URL is not set');
-
-const client = postgres(DATABASE_URL);
-
-export const db = drizzle(client, { schema });
-```
-
-## File: src/lib/server/db/schema.ts
-```typescript
-import { pgTable, serial, integer, text } from 'drizzle-orm/pg-core';
-
-export const task = pgTable('task', {
-	id: serial('id').primaryKey(),
-	title: text('title').notNull(),
-	priority: integer('priority').notNull().default(1)
-});
-```
-
 ## File: src/lib/index.ts
 ```typescript
 // place files you want to import through the `#lib` alias in this folder.
@@ -1867,11 +1946,16 @@ export {};
 
 ## File: src/env.ts
 ```typescript
-import { defineEnvVars } from '@sveltejs/kit/env';
+// src/env.ts
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
-export const variables = defineEnvVars({
-	DATABASE_URL: { description: 'The database connection string.' }
-});
+if (!API_BASE_URL && import.meta.env.PROD) {
+  throw new Error('Missing required environment variable: VITE_API_BASE_URL');
+}
+
+export const env = {
+  API_BASE_URL: (API_BASE_URL || 'http://192.168.200.200:3000').replace(/\/$/, '')
+};
 ```
 
 ## File: static/infra-diagram_dark.svg
@@ -1941,44 +2025,6 @@ bun.lockb
 /drizzle/
 ```
 
-## File: compose.yaml
-```yaml
-services:
-  db:
-    image: postgres
-    restart: always
-    ports:
-      - 5432:5432
-    environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: mysecretpassword
-      POSTGRES_DB: local
-    volumes:
-      - pgdata:/var/lib/postgresql
-volumes:
-  pgdata:
-```
-
-## File: dockerfile
-```dockerfile
-
-```
-
-## File: drizzle.config.ts
-```typescript
-import { defineConfig } from 'drizzle-kit';
-
-if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
-
-export default defineConfig({
-	schema: './src/lib/server/db/schema.ts',
-	dialect: 'postgresql',
-	dbCredentials: { url: process.env.DATABASE_URL },
-	verbose: true,
-	strict: true
-});
-```
-
 ## File: eslint.config.js
 ```javascript
 import prettier from 'eslint-config-prettier';
@@ -2022,6 +2068,13 @@ export default defineConfig(
 		rules: {}
 	}
 );
+```
+
+## File: pnpm-workspace.yaml
+```yaml
+allowBuilds:
+  esbuild: true
+  workerd: true
 ```
 
 ## File: prettier.config.js
@@ -2075,41 +2128,32 @@ export default config;
 		"strict": true,
 		"types": ["$app/types", "node"]
 	},
-	"include": ["src", "vite.config.ts", "drizzle.config.ts"]
+	"include": ["src", "vite.config.ts"]
 }
 ```
 
 ## File: vite.config.ts
 ```typescript
-import tailwindcss from '@tailwindcss/vite';
-import adapter from '@sveltejs/adapter-auto';
-import { sveltekit } from '@sveltejs/kit/vite';
+// vite.config.ts
 import { defineConfig } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-	plugins: [
-		tailwindcss(),
-		sveltekit({
-			compilerOptions: {
-				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-				runes: ({ filename }) =>
-					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
-			},
-
-			// adapter-auto only supports some environments, see https://svelte.dev/docs/kit/adapter-auto for a list.
-			// If your environment is not supported, or you settled on a specific environment, switch out the adapter.
-			// See https://svelte.dev/docs/kit/adapters for more information about adapters.
-			adapter: adapter()
-		})
-	]
+	plugins: [tailwindcss(), svelte()]
 });
 ```
 
 ## File: src/routes/+page.svelte
 ```svelte
+<!-- src/routes/+page.svelte -->
 <script lang="ts">
 	import Chaos from '#lib/components/chaos.svelte';
 </script>
+
+<svelte:head>
+	<title>CHAOS MATRIX — Mivein Infrastructure Fault Injection</title>
+</svelte:head>
 
 <Chaos />
 ```
@@ -2141,45 +2185,36 @@ body {
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
-		"format": "prettier --write .",
-		"db:start": "docker compose up",
-		"db:push": "drizzle-kit push",
-		"db:generate": "drizzle-kit generate",
-		"db:migrate": "drizzle-kit migrate",
-		"db:studio": "drizzle-kit studio"
+		"format": "prettier --write ."
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@sveltejs/adapter-auto": "^8.0.0",
-		"@sveltejs/kit": "^3.0.0",
-		"@sveltejs/vite-plugin-svelte": "^7.2.0",
-		"@tailwindcss/typography": "^0.5.19",
-		"@tailwindcss/vite": "^4.3.0",
-		"@types/node": "^24",
-		"drizzle-kit": "^0.31.10",
-		"drizzle-orm": "^0.45.2",
-		"eslint": "^10.4.1",
+		"@sveltejs/kit": "^3.1.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@tailwindcss/typography": "^0.5.20",
+		"@tailwindcss/vite": "^4.3.4",
+		"@types/node": "^24.19.2",
+		"eslint": "^10.14.0",
 		"eslint-config-prettier": "^10.1.8",
-		"eslint-plugin-svelte": "^3.19.0",
-		"globals": "^17.6.0",
-		"postgres": "^3.4.9",
-		"prettier": "^3.8.3",
-		"prettier-plugin-svelte": "^4.1.0",
-		"prettier-plugin-tailwindcss": "^0.8.0",
-		"svelte": "^5.57.1",
-		"svelte-check": "^4.6.0",
-		"tailwindcss": "^4.3.0",
+		"eslint-plugin-svelte": "^3.24.0",
+		"globals": "^17.14.0",
+		"prettier": "^3.9.10",
+		"prettier-plugin-svelte": "^4.1.1",
+		"prettier-plugin-tailwindcss": "^0.8.1",
+		"svelte": "^5.57.3",
+		"svelte-check": "^4.7.8",
+		"tailwindcss": "^4.3.4",
 		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.60.1",
-		"vite": "^8.3.0"
+		"typescript-eslint": "^8.72.1",
+		"vite": "^8.3.5",
+		"wrangler": "^4.162.0"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
-		"@lucide/svelte": "^1.62.0",
-		"lucide-svelte": "^1.0.1"
+		"@lucide/svelte": "^1.67.0"
 	}
 }
 ```
