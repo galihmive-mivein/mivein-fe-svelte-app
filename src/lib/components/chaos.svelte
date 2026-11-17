@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
 	import type { Component } from 'svelte';
+	import { env } from '#lib/env';
 	import {
 		Play,
 		Square,
@@ -25,7 +26,6 @@
 		CheckCircle2,
 		ArrowRight,
 		X,
-		Box,
 		Network,
 		MemoryStick,
 		PackageX,
@@ -727,7 +727,69 @@
 		systemHealth: 'HEALTHY'
 	});
 
+	let backendConnected = $state(false);
+	let eventSource: EventSource | null = null;
 	let timerInterval: ReturnType<typeof setInterval> | null = null;
+
+	onMount(() => {
+		try {
+			eventSource = new EventSource(`${env.API_BASE_URL}/api/v1/stream/metrics`);
+			eventSource.onopen = () => {
+				backendConnected = true;
+				addLog(`Connected to Backend API (${env.API_BASE_URL})`, 'success');
+			};
+			eventSource.onmessage = (event: MessageEvent<string>) => {
+				backendConnected = true;
+				try {
+					const data = JSON.parse(event.data);
+					if (data.metrics) {
+						metrics = {
+							rps: data.metrics.rps,
+							errorRate: data.metrics.errorRate,
+							avgLatency: data.metrics.avgLatency || Math.round(data.metrics.p99Latency * 0.65),
+							systemHealth: data.metrics.systemHealth
+						};
+					}
+					if (data.activeExecution && data.activeExecution.status === 'RUNNING') {
+						if (!activeScenario) {
+							const chaos = CHAOS_TYPES.find((c) => c.id === data.activeExecution.chaosId);
+							const server = SERVERS.find((s) => s.id === data.activeExecution.targetId);
+							if (chaos && server) {
+								activeScenario = {
+									chaosType: chaos,
+									server,
+									durationSec: data.activeExecution.durationSec,
+									logs: buildScenarioLogs(chaos.id, server.id),
+									flowSteps: buildFlowSteps(chaos.id, server.id),
+									initialTopology: buildTopology(chaos.id, server.id)
+								};
+								activeId = `${chaos.id}:${server.id}`;
+							}
+						}
+						elapsedSec = data.activeExecution.elapsedSec;
+						if (data.activeExecution.currentFlowSteps?.length) {
+							currentFlowSteps = data.activeExecution.currentFlowSteps;
+						}
+						if (data.activeExecution.currentTopology?.length) {
+							currentTopology = data.activeExecution.currentTopology;
+						}
+					}
+				} catch (err) {
+					console.error('Failed to parse SSE payload:', err);
+				}
+			};
+			eventSource.onerror = () => {
+				backendConnected = false;
+			};
+		} catch {
+			backendConnected = false;
+		}
+	});
+
+	onDestroy(() => {
+		if (timerInterval) clearInterval(timerInterval);
+		eventSource?.close();
+	});
 
 	// ─── DERIVED ──────────────────────────────────────────────────────────────
 
@@ -824,6 +886,19 @@
 		addLog(`>>> STARTING FAULT INJECTION: ${chaos.name} → ${server.label} (${DURATION}s TTL)`, 'warn');
 		addLog(`Layer: ${chaos.layer.toUpperCase()} | Risk: ${chaos.risk.toUpperCase()}`, 'info');
 
+		// Notify backend if connected
+		if (backendConnected) {
+			fetch(`${env.API_BASE_URL}/api/v1/chaos/inject`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					chaosId: chaos.id,
+					targetId: server.id,
+					durationSec: DURATION
+				})
+			}).catch((err) => console.error('Failed to inform backend of chaos injection:', err));
+		}
+
 		if (timerInterval) clearInterval(timerInterval);
 		timerInterval = setInterval(() => {
 			elapsedSec += 1;
@@ -842,7 +917,9 @@
 				}
 			}
 
-			updateMetrics(id, elapsedSec, DURATION);
+			if (!backendConnected) {
+				updateMetrics(id, elapsedSec, DURATION);
+			}
 
 			if (elapsedSec >= DURATION) finishTest();
 		}, 1000);
@@ -853,6 +930,13 @@
 		if (timerInterval) clearInterval(timerInterval);
 		addLog(`🛑 ABORT: Rolling back fault injection for ${activeScenario.chaosType.name}...`, 'error');
 		addLog('[Rollback] Removing chaos rules and restoring baseline state.', 'warn');
+
+		if (backendConnected) {
+			fetch(`${env.API_BASE_URL}/api/v1/chaos/abort`, {
+				method: 'POST'
+			}).catch((err) => console.error('Failed to trigger abort on backend:', err));
+		}
+
 		resetToNormal();
 		addLog('System restored to HEALTHY baseline.', 'success');
 	}
@@ -877,10 +961,6 @@
 	function clearLogs() {
 		logs = [];
 	}
-
-	onDestroy(() => {
-		if (timerInterval) clearInterval(timerInterval);
-	});
 
 	// ─── DISPLAY HELPERS ─────────────────────────────────────────────────────
 
@@ -921,12 +1001,22 @@
 		isDark ? 'border-zinc-800 bg-zinc-900/60' : 'border-slate-200 bg-white/90 shadow-xs'
 	}`}>
 		<div class="mx-auto flex max-w-7xl flex-col justify-between gap-4 md:flex-row md:items-center">
-			<!-- Brand (Logo Icon Removed) -->
+			<!-- Brand with Backend Status Pill -->
 			<div>
 				<div class="flex items-center space-x-2">
 					<h1 class={`font-mono text-lg font-bold tracking-tight ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>
 						CHAOS MATRIX <span class={`rounded px-2 py-0.5 text-xs font-normal ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-600'}`}>v3.0</span>
 					</h1>
+					<span class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium border transition-colors ${
+						backendConnected
+							? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+							: isDark
+								? 'border-zinc-700 bg-zinc-800 text-zinc-400'
+								: 'border-slate-300 bg-slate-100 text-slate-600'
+					}`}>
+						<span class={`h-1.5 w-1.5 rounded-full ${backendConnected ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'}`}></span>
+						{backendConnected ? 'API Connected' : 'Standalone'}
+					</span>
 				</div>
 				<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>Mivein Infrastructure Fault Injection Testbed</p>
 			</div>

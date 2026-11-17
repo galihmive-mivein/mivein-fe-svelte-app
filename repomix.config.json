@@ -6,7 +6,8 @@
   "ignore": {
     "customPatterns": [
       ".env",
-      "**/*.md",
+      "docs/chaos.md",
+      "docs/server.md",
       "**/node_modules/**",
       "**/.output/**",
       "**/.vercel/**",

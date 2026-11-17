@@ -1,0 +1,10 @@
+# Change Log
+
+## 2026-11-16
+
+- Connected the Chaos Matrix UI to the backend metrics SSE stream and chaos injection/abort APIs, with standalone simulation when the backend is unavailable.
+- Added a dashboard route that displays backend metrics and supports triggering chaos actions.
+- Added shared API URL configuration and updated SvelteKit/Vite adapter and TypeScript path settings for static deployment.
+- Added Cloudflare Pages headers and SPA fallback routing.
+- Switched dependency management to pnpm and updated dependencies; removed the previous database, Docker, and Drizzle setup.
+- Updated project documentation and Repomix configuration; removed the previous packed documentation file.
