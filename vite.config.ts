@@ -6,13 +6,15 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-	plugins: [
-		tailwindcss(),
-		sveltekit({
-			preprocess: vitePreprocess(),
-			adapter: adapter({
-				fallback: 'index.html'
-			})
-		})
-	]
+  plugins: [
+    tailwindcss(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+      adapter: adapter({
+        pages: 'build',
+        assets: 'build',
+        fallback: 'index.html'
+      })
+    })
+  ]
 });
