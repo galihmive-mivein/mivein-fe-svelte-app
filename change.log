@@ -8,3 +8,9 @@
 - Added Cloudflare Pages headers and SPA fallback routing.
 - Switched dependency management to pnpm and updated dependencies; removed the previous database, Docker, and Drizzle setup.
 - Updated project documentation and Repomix configuration; removed the previous packed documentation file.
+
+## 2026-12-12
+
+- Replaced the example database URL with a placeholder so the sample does not expose credential-like values.
+- Expanded the frontend project guidance in AGENTS.md.
+- Refreshed the Repomix project snapshot, renamed it to mivein-fe.md, and included the current Wrangler configuration.
