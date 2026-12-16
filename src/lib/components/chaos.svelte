@@ -2,6 +2,7 @@
 	import { onMount, onDestroy, tick } from 'svelte';
 	import type { Component } from 'svelte';
 	import { env } from '#lib/env';
+	import ClusterPersistencePanel from '#lib/components/ClusterPersistencePanel.svelte';
 	import {
 		Play,
 		Square,
@@ -1471,6 +1472,8 @@
 				{/if}
 			</div>
 		</div>
+
+		<ClusterPersistencePanel {isDark} {backendConnected} />
 		<!-- ── SVG DIAGRAM WITH DYNAMIC MODE & ZOOM INTERACTION ───────────── -->
 		<div class="mt-8 text-center">
 			<button

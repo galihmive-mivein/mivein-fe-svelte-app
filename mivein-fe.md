@@ -47,6 +47,7 @@ src/
       favicon.svg
     components/
       chaos.svelte
+      ClusterPersistencePanel.svelte
     env.ts
     index.ts
   routes/
@@ -80,6 +81,188 @@ wrangler.jsonc
 ````
 
 # Files
+
+## File: src/lib/components/ClusterPersistencePanel.svelte
+````svelte
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { env } from '#lib/env';
+
+	type Note = {
+		id: number;
+		title: string;
+		content: string;
+		servedByIp: string;
+		createdAt: string;
+	};
+
+	let { isDark, backendConnected }: { isDark: boolean; backendConnected: boolean } = $props();
+	let title = $state('');
+	let content = $state('');
+	let notes = $state<Note[]>([]);
+	let message = $state('');
+	let isLoading = $state(false);
+	let isSaving = $state(false);
+	let canUseApi = $derived(backendConnected && !isSaving && !isLoading);
+
+	async function readResponse(
+		response: Response
+	): Promise<{ data?: Note[] | Note; error?: string }> {
+		const payload = (await response.json().catch(() => ({}))) as {
+			data?: Note[] | Note;
+			error?: string;
+		};
+		if (!response.ok) throw new Error(payload.error ?? `Request failed (${response.status})`);
+		return payload;
+	}
+
+	async function loadNotes() {
+		if (!backendConnected) {
+			message = 'Standalone Mode: hubungkan kembali API untuk memuat data PostgreSQL.';
+			return;
+		}
+		isLoading = true;
+		message = '';
+		try {
+			const payload = await readResponse(await fetch(`${env.API_BASE_URL}/api/v1/notes`));
+			notes = Array.isArray(payload.data) ? payload.data : [];
+		} catch (error) {
+			message =
+				error instanceof Error
+					? error.message
+					: 'Data belum dapat dimuat selama transisi failover.';
+		} finally {
+			isLoading = false;
+		}
+	}
+
+	async function saveNote() {
+		if (!title.trim() || !content.trim()) {
+			message = 'Judul dan isi catatan wajib diisi.';
+			return;
+		}
+		if (!backendConnected) {
+			message = 'Standalone Mode: penyimpanan PostgreSQL tidak tersedia.';
+			return;
+		}
+		isSaving = true;
+		message = '';
+		try {
+			const payload = await readResponse(
+				await fetch(`${env.API_BASE_URL}/api/v1/notes`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ title: title.trim(), content: content.trim() })
+				})
+			);
+			if (payload.data && !Array.isArray(payload.data))
+				notes = [payload.data, ...notes].slice(0, 25);
+			title = '';
+			content = '';
+			message = 'Catatan tersimpan. Muat ulang setelah failover untuk memverifikasi persistensi.';
+		} catch (error) {
+			message =
+				error instanceof Error ? error.message : 'Penyimpanan gagal saat failover berlangsung.';
+		} finally {
+			isSaving = false;
+		}
+	}
+
+	onMount(() => {
+		if (backendConnected) void loadNotes();
+	});
+</script>
+
+<section
+	class={`rounded-2xl border p-5 shadow-xl ${isDark ? 'border-zinc-800 bg-zinc-900/90' : 'border-slate-200 bg-white'}`}
+	aria-labelledby="persistence-heading"
+>
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div>
+			<h2
+				id="persistence-heading"
+				class={`font-mono text-sm font-bold tracking-wide uppercase ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}
+			>
+				Cluster Persistence Verification
+			</h2>
+			<p class={`mt-1 text-xs ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>
+				Simpan data sebelum chaos, lalu muat ulang dan tulis lagi setelah Patroni failover.
+			</p>
+		</div>
+		<span
+			class={`rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold ${backendConnected ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}`}
+			>{backendConnected ? 'API CONNECTED' : 'STANDALONE MODE'}</span
+		>
+	</div>
+
+	{#if !backendConnected || message}
+		<div
+			class={`mt-4 rounded-lg border px-3 py-2 text-xs ${backendConnected ? (isDark ? 'border-amber-500/30 bg-amber-500/10 text-amber-200' : 'border-amber-300 bg-amber-50 text-amber-800') : isDark ? 'border-zinc-700 bg-zinc-950 text-zinc-300' : 'border-slate-300 bg-slate-50 text-slate-700'}`}
+		>
+			{message || 'Standalone Mode aktif. Tidak ada request database yang dijalankan.'}
+		</div>
+	{/if}
+
+	<div class="mt-4 grid gap-3 md:grid-cols-2">
+		<label class="text-xs font-medium"
+			><span class={isDark ? 'text-zinc-300' : 'text-slate-700'}>Judul</span><input
+				bind:value={title}
+				maxlength="120"
+				class={`mt-1 w-full rounded-lg border px-3 py-2 ${isDark ? 'border-zinc-700 bg-zinc-950 text-zinc-100' : 'border-slate-300 bg-white text-slate-900'}`}
+			/></label
+		>
+		<label class="text-xs font-medium"
+			><span class={isDark ? 'text-zinc-300' : 'text-slate-700'}>Isi</span><input
+				bind:value={content}
+				maxlength="1000"
+				class={`mt-1 w-full rounded-lg border px-3 py-2 ${isDark ? 'border-zinc-700 bg-zinc-950 text-zinc-100' : 'border-slate-300 bg-white text-slate-900'}`}
+			/></label
+		>
+	</div>
+	<div class="mt-3 flex flex-wrap gap-2">
+		<button
+			onclick={saveNote}
+			disabled={!canUseApi}
+			class="rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-zinc-950 disabled:cursor-not-allowed disabled:opacity-50"
+			>{isSaving ? 'Menyimpan…' : 'Simpan ke PostgreSQL'}</button
+		>
+		<button
+			onclick={loadNotes}
+			disabled={!canUseApi}
+			class={`rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${isDark ? 'border-zinc-700 text-zinc-200' : 'border-slate-300 text-slate-700'}`}
+			>{isLoading ? 'Memuat…' : 'Muat Ulang Data'}</button
+		>
+	</div>
+
+	<div class="mt-5 space-y-2">
+		{#if notes.length === 0}
+			<p class={`text-xs italic ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}>
+				Belum ada catatan yang dimuat.
+			</p>
+		{:else}
+			{#each notes as note (note.id)}
+				<article
+					class={`rounded-lg border p-3 ${isDark ? 'border-zinc-800 bg-zinc-950/60' : 'border-slate-200 bg-slate-50'}`}
+				>
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<strong class={isDark ? 'text-zinc-100' : 'text-slate-900'}>{note.title}</strong><span
+							class="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] text-sky-500"
+							>DB Node IP: {note.servedByIp}</span
+						>
+					</div>
+					<p class={`mt-1 text-xs ${isDark ? 'text-zinc-300' : 'text-slate-700'}`}>
+						{note.content}
+					</p>
+					<time
+						class={`mt-2 block font-mono text-[10px] ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}
+						>{new Date(note.createdAt).toLocaleString()}</time
+					>
+				</article>
+			{/each}
+		{/if}
+	</div>
+</section>
+````
 
 ## File: docs/read-first.md
 ````markdown
@@ -424,12 +607,6 @@ User-agent: *
 Disallow:
 ````
 
-## File: .env.example
-````
-# Drizzle
-DATABASE_URL="<DATABASE_URL>"
-````
-
 ## File: .gitignore
 ````
 node_modules
@@ -474,54 +651,6 @@ bun.lockb
 # Miscellaneous
 /static/
 /drizzle/
-````
-
-## File: AGENTS.md
-````markdown
-# AGENTS.md — Frontend Project Guidelines (`mivein-fe-svelte-app`)
-
-Always start by reading:
-[docs/read-first.md](docs/read-first.md)
-
----
-
-## 1. Tech Stack & Strict Constraints
-
-- **Stack:** SvelteKit 3 (`@sveltejs/kit` v3), Svelte 5 (Runes), Vite, Tailwind CSS v4.
-- **No `svelte.config.js`:** All SvelteKit options live directly inside `sveltekit()` in `vite.config.ts`. Never recreate `svelte.config.js`.
-- **Vite Plugin:** Always use `sveltekit()` from `@sveltejs/kit/vite` (never `svelte()` from `@sveltejs/vite-plugin-svelte`).
-- **Reserved `src/env.ts`:** Reserved by SvelteKit 3 for native schema-based env validation. Custom env helpers belong in `#lib/env.ts`.
-- **Subpath Imports:** Prefer Node subpath imports (`#lib/*`) over legacy `$lib` aliases.
-- **Backend Resilience:** Maintain graceful fallback to **Standalone Mode** when the backend SSE stream (`GET /api/v1/stream/metrics`) is unreachable.
-
----
-
-## 2. Execution Environment (WSL Debian Mandate)
-
-- All CLI validation and runtime commands (`pnpm`, `bun`, `repomix`, `gh`) **MUST** be executed inside the **WSL Debian** environment.
-- Normal `git` commands may run directly from the active shell (PowerShell/CMD or WSL) without `wsl -d Debian`; this exception does not apply to the validation or runtime commands above.
-- From a Windows host shell (PowerShell/CMD), prefix commands with `wsl -d Debian -- bash -lc "<command>"` and convert Windows paths (`D:\...`) to WSL paths (`/mnt/d/...`).
-- Ensure created or edited scripts, `.env*`, templates, Markdown, and JSON files use **LF (`\n`)** line endings, never CRLF (`\r\n`).
-
----
-
-## 3. Essential Commands & Validation
-
-Zero-warning policy: `svelte-check` must pass with `0 errors` and `0 warnings`.
-
-```bash
-# Install dependencies
-pnpm install
-
-# Run local development server
-pnpm dev
-
-# Type-check & Svelte diagnostics
-pnpm check
-
-# Formatting & lint check
-pnpm lint
-```
 ````
 
 ## File: eslint.config.js
@@ -669,6 +798,7 @@ repomix -o mivein-fe.md --style markdown
 	import { onMount, onDestroy, tick } from 'svelte';
 	import type { Component } from 'svelte';
 	import { env } from '#lib/env';
+	import ClusterPersistencePanel from '#lib/components/ClusterPersistencePanel.svelte';
 	import {
 		Play,
 		Square,
@@ -2138,6 +2268,8 @@ repomix -o mivein-fe.md --style markdown
 				{/if}
 			</div>
 		</div>
+
+		<ClusterPersistencePanel {isDark} {backendConnected} />
 		<!-- ── SVG DIAGRAM WITH DYNAMIC MODE & ZOOM INTERACTION ───────────── -->
 		<div class="mt-8 text-center">
 			<button
@@ -2353,6 +2485,60 @@ body {
 	color: #f4f4f5;
 	font-family: ui-sans-serif, system-ui, sans-serif;
 }
+````
+
+## File: .env.example
+````
+# Drizzle
+DATABASE_URL="<DATABASE_URL>"
+````
+
+## File: AGENTS.md
+````markdown
+# AGENTS.md — Frontend Project Guidelines (`mivein-fe-svelte-app`)
+
+Always start by reading:
+[docs/read-first.md](docs/read-first.md)
+
+---
+
+## 1. Tech Stack & Strict Constraints
+
+- **Stack:** SvelteKit 3 (`@sveltejs/kit` v3), Svelte 5 (Runes), Vite, Tailwind CSS v4.
+- **No `svelte.config.js`:** All SvelteKit options live directly inside `sveltekit()` in `vite.config.ts`. Never recreate `svelte.config.js`.
+- **Vite Plugin:** Always use `sveltekit()` from `@sveltejs/kit/vite` (never `svelte()` from `@sveltejs/vite-plugin-svelte`).
+- **Reserved `src/env.ts`:** Reserved by SvelteKit 3 for native schema-based env validation. Custom env helpers belong in `#lib/env.ts`.
+- **Subpath Imports:** Prefer Node subpath imports (`#lib/*`) over legacy `$lib` aliases.
+- **Backend Resilience:** Maintain graceful fallback to **Standalone Mode** when the backend SSE stream (`GET /api/v1/stream/metrics`) is unreachable.
+
+---
+
+## 2. Execution Environment (WSL Debian Mandate)
+
+- All CLI validation and runtime commands (`pnpm`, `bun`, `repomix`, `gh`) **MUST** be executed inside the **WSL Debian** environment.
+- Normal `git` commands may run directly from the active shell (PowerShell/CMD or WSL) without `wsl -d Debian`; this exception does not apply to the validation or runtime commands above.
+- From a Windows host shell (PowerShell/CMD), prefix commands with `wsl -d Debian -- bash -lc "<command>"` and convert Windows paths (`D:\...`) to WSL paths (`/mnt/d/...`).
+- Ensure created or edited scripts, `.env*`, templates, Markdown, and JSON files use **LF (`\n`)** line endings, never CRLF (`\r\n`).
+
+---
+
+## 3. Essential Commands & Validation
+
+Zero-warning policy: `svelte-check` must pass with `0 errors` and `0 warnings`.
+
+```bash
+# Install dependencies
+pnpm install
+
+# Run local development server
+pnpm dev
+
+# Type-check & Svelte diagnostics
+pnpm check
+
+# Formatting & lint check
+pnpm lint
+```
 ````
 
 ## File: pnpm-workspace.yaml
