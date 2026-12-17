@@ -274,7 +274,7 @@
 			layer: 'nomad',
 			risk: 'medium',
 			compatibleServers: ['cloudflared', 'haproxy', 'pgbouncer', 'backend-bun'],
-			enabled: false
+			enabled: true
 		},
 		{
 			id: 'oom',
@@ -771,6 +771,7 @@
 
 	// Modal state
 	let showServerModal = $state(false);
+	let showHaproxyRiskModal = $state(false);
 
 	// Execution state
 	let activeScenario = $state<ActiveScenario | null>(null);
@@ -928,12 +929,32 @@
 	}
 
 	function onModalClose() {
+		showHaproxyRiskModal = false;
 		showServerModal = false;
 		selectedServer = null;
 	}
 
-	function onRunScenario() {
+	function onRequestInjectChaos() {
 		if (!selectedChaos || !selectedServer) return;
+		if (selectedChaos.id === 'container-kill' && selectedServer.id === 'haproxy') {
+			showHaproxyRiskModal = true;
+			return;
+		}
+		executeScenario();
+	}
+
+	function onCancelHaproxyRisk() {
+		showHaproxyRiskModal = false;
+	}
+
+	function onConfirmHaproxyRisk() {
+		showHaproxyRiskModal = false;
+		executeScenario();
+	}
+
+	function executeScenario() {
+		if (!selectedChaos || !selectedServer) return;
+		showHaproxyRiskModal = false;
 		showServerModal = false;
 
 		const chaos = selectedChaos;
@@ -977,7 +998,27 @@
 					targetId: server.id,
 					durationSec: DURATION
 				})
-			}).catch((err) => console.error('Failed to inform backend of chaos injection:', err));
+			})
+				.then(async (res) => {
+					if (!res.ok) {
+						const errPayload = (await res.json().catch(() => null)) as {
+							success?: boolean;
+							message?: string;
+						} | null;
+						if (res.status === 409 || res.status === 422 || errPayload?.success === false) {
+							const reason = errPayload?.message || `HTTP ${res.status}`;
+							addLog(`❌ [BACKEND REJECTED HTTP ${res.status}] ${reason}`, 'error');
+							if (timerInterval) clearInterval(timerInterval);
+							resetToNormal();
+						}
+					}
+				})
+				.catch((err) => {
+					console.warn(
+						'Backend connection interrupted during chaos injection (Standalone fallback):',
+						err
+					);
+				});
 		}
 
 		if (timerInterval) clearInterval(timerInterval);
@@ -2060,7 +2101,7 @@
 				</button>
 
 				<button
-					onclick={onRunScenario}
+					onclick={onRequestInjectChaos}
 					disabled={!selectedServer}
 					class={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold tracking-wider uppercase transition-all ${
 						selectedServer
@@ -2072,11 +2113,121 @@
 				>
 					{#if selectedServer}
 						<Play class="h-3.5 w-3.5 fill-current" />
-						<span>Run on {selectedServer.label}</span>
+						<span>Inject Chaos ({selectedServer.label})</span>
 						<ArrowRight class="h-3.5 w-3.5" />
 					{:else}
 						<span>Select a server first</span>
 					{/if}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- HAPROXY SINGLE-REPLICA DOWNTIME RISK CONFIRMATION MODAL                 -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+{#if showHaproxyRiskModal && selectedChaos && selectedServer}
+	<div
+		class={`fixed inset-0 z-60 flex items-center justify-center p-4 backdrop-blur-sm transition-colors ${
+			isDark ? 'bg-zinc-950/85' : 'bg-slate-900/50'
+		}`}
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="haproxy-risk-modal-title"
+		tabindex="-1"
+		onkeydown={(e) => {
+			if (e.key === 'Escape') onCancelHaproxyRisk();
+		}}
+	>
+		<div
+			class={`relative w-full max-w-lg overflow-hidden rounded-2xl border shadow-2xl transition-colors ${
+				isDark
+					? 'border-red-500/40 bg-zinc-900 shadow-black/70'
+					: 'border-red-200 bg-white shadow-2xl'
+			}`}
+		>
+			<div
+				class={`flex items-start justify-between gap-4 border-b px-6 py-4 ${
+					isDark ? 'border-zinc-800 bg-red-950/20' : 'border-red-100 bg-red-50/70'
+				}`}
+			>
+				<div class="flex items-start gap-3">
+					<div
+						class="mt-0.5 shrink-0 rounded-xl border border-red-500/40 bg-red-500/15 p-2 text-red-600 dark:text-red-400"
+					>
+						<AlertTriangle class="h-5 w-5" />
+					</div>
+					<div class="space-y-1">
+						<span
+							class="font-mono text-[10px] font-bold tracking-wider text-red-600 uppercase dark:text-red-400"
+						>
+							Peringatan Single-Replica (count = 1)
+						</span>
+						<h3
+							id="haproxy-risk-modal-title"
+							class={`font-mono text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}
+						>
+							Konfirmasi Risiko Downtime Sementara — HAProxy
+						</h3>
+					</div>
+				</div>
+				<button
+					type="button"
+					onclick={onCancelHaproxyRisk}
+					aria-label="Tutup peringatan risiko HAProxy"
+					class={`cursor-pointer rounded-lg p-1.5 transition-colors ${
+						isDark
+							? 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+							: 'text-slate-400 hover:bg-slate-100 hover:text-slate-800'
+					}`}
+				>
+					<X class="h-5 w-5" />
+				</button>
+			</div>
+
+			<div class="space-y-3 px-6 py-5 text-xs leading-relaxed">
+				<p class={isDark ? 'text-zinc-300' : 'text-slate-700'}>
+					HAProxy hanya memiliki <strong>1 container aktif (<code>count = 1</code>)</strong> pada
+					cluster Nomad. Menjalankan skenario <strong>Container Kill (<code>SIGKILL</code>)</strong>
+					pada HAProxy akan menyebabkan <strong>jeda downtime sementara</strong> pada jalur trafik masuk
+					hingga Nomad mendeteksi kegagalan dan selesai me-restart container pengganti.
+				</p>
+				<div
+					class={`rounded-xl border px-3.5 py-2.5 font-mono text-[11px] ${
+						isDark
+							? 'border-amber-500/30 bg-amber-950/20 text-amber-300'
+							: 'border-amber-300 bg-amber-50 text-amber-900'
+					}`}
+				>
+					Koneksi SSE mungkin beralih sesaat ke <strong>Standalone Mode</strong> selama restart berlangsung
+					dan akan tersambung kembali secara otomatis.
+				</div>
+			</div>
+
+			<div
+				class={`flex flex-wrap items-center justify-end gap-3 border-t px-6 py-4 ${
+					isDark ? 'border-zinc-800 bg-zinc-950/40' : 'border-slate-200 bg-slate-50'
+				}`}
+			>
+				<button
+					type="button"
+					onclick={onCancelHaproxyRisk}
+					class={`cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
+						isDark
+							? 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+							: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+					}`}
+				>
+					Batal
+				</button>
+				<button
+					type="button"
+					onclick={onConfirmHaproxyRisk}
+					class="flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-red-950/40 transition-all hover:bg-red-500 active:scale-95"
+				>
+					<AlertTriangle class="h-3.5 w-3.5" />
+					<span>Lanjutkan (Terima Risiko Downtime)</span>
 				</button>
 			</div>
 		</div>
