@@ -98,6 +98,7 @@
 		layer: InfraLayer | 'both';
 		risk: 'low' | 'medium' | 'high';
 		compatibleServers: string[]; // server IDs
+		enabled: boolean;
 	}
 
 	interface ActiveScenario {
@@ -217,7 +218,8 @@
 			icon: Network,
 			layer: 'proxmox',
 			risk: 'high',
-			compatibleServers: ['db-primary', 'db-replica']
+			compatibleServers: ['db-primary', 'db-replica'],
+			enabled: true
 		},
 		{
 			id: 'disk-io',
@@ -225,11 +227,13 @@
 			shortName: 'I/O Saturation',
 			description:
 				'Membebani disk I/O untuk menguji performa transmisi log Alloy serta efek sampingnya terhadap latensi write PostgreSQL dan ingestion rate VictoriaMetrics/VictoriaLogs.',
-			whatItTests: 'Alloy log transmission, PostgreSQL write latency, VictoriaMetrics ingestion rate',
+			whatItTests:
+				'Alloy log transmission, PostgreSQL write latency, VictoriaMetrics ingestion rate',
 			icon: HardDrive,
 			layer: 'proxmox',
 			risk: 'medium',
-			compatibleServers: ['db-primary', 'db-replica', 'observer']
+			compatibleServers: ['db-primary', 'db-replica', 'observer'],
+			enabled: false
 		},
 		{
 			id: 'disk-space',
@@ -237,11 +241,13 @@
 			shortName: 'Disk Full',
 			description:
 				'Mensimulasikan disk penuh pada server Observer atau Database untuk memastikan peringatan dini (alerting) berfungsi sebelum layanan crash.',
-			whatItTests: 'Early alerting system, PostgreSQL WAL files, VictoriaLogs/VictoriaMetrics storage',
+			whatItTests:
+				'Early alerting system, PostgreSQL WAL files, VictoriaLogs/VictoriaMetrics storage',
 			icon: HardDrive,
 			layer: 'proxmox',
 			risk: 'high',
-			compatibleServers: ['observer', 'db-primary']
+			compatibleServers: ['observer', 'db-primary'],
+			enabled: false
 		},
 		{
 			id: 'dns-failure',
@@ -253,7 +259,8 @@
 			icon: Wifi,
 			layer: 'proxmox',
 			risk: 'medium',
-			compatibleServers: ['automation']
+			compatibleServers: ['automation'],
+			enabled: false
 		},
 		// ── Nomad / Container Chaos ─────────────────────────────────────────────
 		{
@@ -266,7 +273,8 @@
 			icon: PackageX,
 			layer: 'nomad',
 			risk: 'medium',
-			compatibleServers: ['cloudflared', 'haproxy', 'pgbouncer', 'backend-bun']
+			compatibleServers: ['cloudflared', 'haproxy', 'pgbouncer', 'backend-bun'],
+			enabled: false
 		},
 		{
 			id: 'oom',
@@ -278,7 +286,8 @@
 			icon: MemoryStick,
 			layer: 'nomad',
 			risk: 'medium',
-			compatibleServers: ['backend-bun', 'pgbouncer']
+			compatibleServers: ['backend-bun', 'pgbouncer'],
+			enabled: false
 		},
 		{
 			id: 'cpu-memory-stress',
@@ -290,7 +299,8 @@
 			icon: Cpu,
 			layer: 'nomad',
 			risk: 'medium',
-			compatibleServers: ['backend-bun', 'pgbouncer', 'nomad-autoscaler']
+			compatibleServers: ['backend-bun', 'pgbouncer', 'nomad-autoscaler'],
+			enabled: false
 		},
 		{
 			id: 'latency-injection',
@@ -302,7 +312,8 @@
 			icon: Wifi,
 			layer: 'nomad',
 			risk: 'low',
-			compatibleServers: ['backend-bun', 'consul', 'pgbouncer']
+			compatibleServers: ['backend-bun', 'consul', 'pgbouncer'],
+			enabled: false
 		},
 		{
 			id: 'packet-chaos',
@@ -314,7 +325,8 @@
 			icon: Radio,
 			layer: 'nomad',
 			risk: 'medium',
-			compatibleServers: ['consul', 'backend-bun']
+			compatibleServers: ['consul', 'backend-bun'],
+			enabled: false
 		},
 		{
 			id: 'dns-container',
@@ -326,7 +338,8 @@
 			icon: Globe,
 			layer: 'nomad',
 			risk: 'high',
-			compatibleServers: ['consul', 'backend-bun', 'cloudflared']
+			compatibleServers: ['consul', 'backend-bun', 'cloudflared'],
+			enabled: false
 		}
 	];
 
@@ -357,7 +370,11 @@
 					offsetSec: 18,
 					text: '[Chaos] Removing iptables rules. Network partition lifted.',
 					level: 'info',
-					flowStep: { step: 3, text: 'Network restored, old leader rejoins as replica', status: 'completed' }
+					flowStep: {
+						step: 3,
+						text: 'Network restored, old leader rejoins as replica',
+						status: 'completed'
+					}
 				},
 				{
 					offsetSec: 22,
@@ -415,14 +432,22 @@
 					level: 'info',
 					flowStep: { step: 3, text: 'Disk space reclaimed — services stable', status: 'completed' }
 				},
-				{ offsetSec: 20, text: '[Observer] Disk usage normalized. Alert resolved.', level: 'success' }
+				{
+					offsetSec: 20,
+					text: '[Observer] Disk usage normalized. Alert resolved.',
+					level: 'success'
+				}
 			],
 			'dns-failure': [
 				{
 					offsetSec: 1,
 					text: `[Chaos] Injecting DNS failure on ${server.label} (iptables UDP port 53 DROP)...`,
 					level: 'warn',
-					flowStep: { step: 1, text: 'DNS resolution blocked on Automation server', status: 'failed' }
+					flowStep: {
+						step: 1,
+						text: 'DNS resolution blocked on Automation server',
+						status: 'failed'
+					}
 				},
 				{
 					offsetSec: 4,
@@ -439,9 +464,17 @@
 					offsetSec: 15,
 					text: '[Chaos] DNS rules removed. Name resolution restored.',
 					level: 'info',
-					flowStep: { step: 3, text: 'DNS restored — Automation services reconnect', status: 'completed' }
+					flowStep: {
+						step: 3,
+						text: 'DNS restored — Automation services reconnect',
+						status: 'completed'
+					}
 				},
-				{ offsetSec: 17, text: '[GitHub Runner] Reconnected. Job queued for retry.', level: 'success' }
+				{
+					offsetSec: 17,
+					text: '[GitHub Runner] Reconnected. Job queued for retry.',
+					level: 'success'
+				}
 			],
 			'container-kill': [
 				{
@@ -462,9 +495,13 @@
 					level: 'info',
 					flowStep: { step: 3, text: 'Replacement container healthy', status: 'completed' }
 				},
-				{ offsetSec: 12, text: `[${server.label}] Service fully restored. Auto-heal complete.`, level: 'success' }
+				{
+					offsetSec: 12,
+					text: `[${server.label}] Service fully restored. Auto-heal complete.`,
+					level: 'success'
+				}
 			],
-			'oom': [
+			oom: [
 				{
 					offsetSec: 1,
 					text: `[Chaos] Triggering memory exhaustion on ${server.label}...`,
@@ -486,7 +523,11 @@
 					offsetSec: 14,
 					text: '[Nomad] New container allocated. Memory within limits.',
 					level: 'success',
-					flowStep: { step: 3, text: 'Container scaled out — service restored', status: 'completed' }
+					flowStep: {
+						step: 3,
+						text: 'Container scaled out — service restored',
+						status: 'completed'
+					}
 				}
 			],
 			'cpu-memory-stress': [
@@ -513,7 +554,11 @@
 					level: 'info',
 					flowStep: { step: 3, text: 'Load normalized — autoscaler stable', status: 'completed' }
 				},
-				{ offsetSec: 21, text: '[Nomad Autoscaler] Scale-in policy cooling down.', level: 'success' }
+				{
+					offsetSec: 21,
+					text: '[Nomad Autoscaler] Scale-in policy cooling down.',
+					level: 'success'
+				}
 			],
 			'latency-injection': [
 				{
@@ -526,7 +571,11 @@
 					offsetSec: 5,
 					text: '[Backend Bun] Request timeout to PgBouncer. Retry policy activated.',
 					level: 'warn',
-					flowStep: { step: 2, text: 'Circuit breaker evaluating timeout threshold', status: 'active' }
+					flowStep: {
+						step: 2,
+						text: 'Circuit breaker evaluating timeout threshold',
+						status: 'active'
+					}
 				},
 				{
 					offsetSec: 9,
@@ -537,7 +586,11 @@
 					offsetSec: 13,
 					text: '[Chaos] tc-netem rules cleared. Latency removed.',
 					level: 'info',
-					flowStep: { step: 3, text: 'Latency removed — circuit breaker closing', status: 'completed' }
+					flowStep: {
+						step: 3,
+						text: 'Latency removed — circuit breaker closing',
+						status: 'completed'
+					}
 				},
 				{ offsetSec: 15, text: '[Backend Bun] p99 latency normalized to 14ms.', level: 'success' }
 			],
@@ -591,7 +644,11 @@
 					level: 'info',
 					flowStep: { step: 3, text: 'DNS restored — services reconnecting', status: 'completed' }
 				},
-				{ offsetSec: 16, text: '[Backend Bun] Service discovery resumed via Consul DNS.', level: 'success' }
+				{
+					offsetSec: 16,
+					text: '[Backend Bun] Service discovery resumed via Consul DNS.',
+					level: 'success'
+				}
 			]
 		};
 		return map[chaosId] ?? [];
@@ -625,7 +682,7 @@
 				'Nomad mendeteksi failure, scheduling replacement',
 				'Container baru healthy, auto-heal selesai'
 			],
-			'oom': [
+			oom: [
 				`${server.label} memory exhausted → OOM Kill`,
 				'Nomad Autoscaler merespons OOM event',
 				'Container di-scale out, service restored'
@@ -658,7 +715,13 @@
 		const base: NodeStatus[] = [
 			{ id: 'cloudflared', name: 'Cloudflared', type: 'gateway', status: 'online', load: 'OK' },
 			{ id: 'haproxy', name: 'HAProxy', type: 'gateway', status: 'online', load: '42%' },
-			{ id: 'backend-bun', name: 'Backend Bun (×2)', type: 'backend', status: 'online', load: '30%' },
+			{
+				id: 'backend-bun',
+				name: 'Backend Bun (×2)',
+				type: 'backend',
+				status: 'online',
+				load: '30%'
+			},
 			{ id: 'pgbouncer', name: 'PgBouncer', type: 'cache', status: 'online', load: '22%' },
 			{ id: 'db-primary', name: 'DB Primary', type: 'db', status: 'online', load: '18%' },
 			{ id: 'db-replica', name: 'DB Replica', type: 'db', status: 'online', load: '5%' },
@@ -668,10 +731,22 @@
 
 		return base.map((n) => {
 			if (n.id === serverId) {
-				if (chaosId === 'network-partition' || chaosId === 'disk-space' || chaosId === 'container-kill' || chaosId === 'oom' || chaosId === 'dns-container') {
+				if (
+					chaosId === 'network-partition' ||
+					chaosId === 'disk-space' ||
+					chaosId === 'container-kill' ||
+					chaosId === 'oom' ||
+					chaosId === 'dns-container'
+				) {
 					return { ...n, status: 'offline', load: 'FAULT' };
 				}
-				if (chaosId === 'disk-io' || chaosId === 'cpu-memory-stress' || chaosId === 'latency-injection' || chaosId === 'packet-chaos' || chaosId === 'dns-failure') {
+				if (
+					chaosId === 'disk-io' ||
+					chaosId === 'cpu-memory-stress' ||
+					chaosId === 'latency-injection' ||
+					chaosId === 'packet-chaos' ||
+					chaosId === 'dns-failure'
+				) {
 					return { ...n, status: 'degraded', load: 'STRESS' };
 				}
 			}
@@ -794,7 +869,9 @@
 
 	// ─── DERIVED ──────────────────────────────────────────────────────────────
 
-	let filteredLogs = $derived(logFilter === 'all' ? logs : logs.filter((l) => l.level === logFilter));
+	let filteredLogs = $derived(
+		logFilter === 'all' ? logs : logs.filter((l) => l.level === logFilter)
+	);
 
 	let compatibleServers = $derived(
 		selectedChaos ? SERVERS.filter((s) => selectedChaos!.compatibleServers.includes(s.id)) : []
@@ -840,7 +917,7 @@
 	// ─── ACTIONS ─────────────────────────────────────────────────────────────
 
 	function onChaosCardClick(chaos: ChaosType) {
-		if (activeId) return; // locked during execution
+		if (activeId || !chaos.enabled) return; // locked during execution or unimplemented
 		selectedChaos = chaos;
 		selectedServer = null;
 		showServerModal = true;
@@ -884,7 +961,10 @@
 		}));
 		metrics.systemHealth = 'DEGRADED';
 
-		addLog(`>>> STARTING FAULT INJECTION: ${chaos.name} → ${server.label} (${DURATION}s TTL)`, 'warn');
+		addLog(
+			`>>> STARTING FAULT INJECTION: ${chaos.name} → ${server.label} (${DURATION}s TTL)`,
+			'warn'
+		);
 		addLog(`Layer: ${chaos.layer.toUpperCase()} | Risk: ${chaos.risk.toUpperCase()}`, 'info');
 
 		// Notify backend if connected
@@ -929,7 +1009,10 @@
 	function abortTest() {
 		if (!activeScenario) return;
 		if (timerInterval) clearInterval(timerInterval);
-		addLog(`🛑 ABORT: Rolling back fault injection for ${activeScenario.chaosType.name}...`, 'error');
+		addLog(
+			`🛑 ABORT: Rolling back fault injection for ${activeScenario.chaosType.name}...`,
+			'error'
+		);
 		addLog('[Rollback] Removing chaos rules and restoring baseline state.', 'warn');
 
 		if (backendConnected) {
@@ -945,7 +1028,10 @@
 	function finishTest() {
 		if (timerInterval) clearInterval(timerInterval);
 		if (!activeScenario) return;
-		addLog(`✅ COMPLETED: ${activeScenario.chaosType.name} on ${activeScenario.server.label}. All checks passed.`, 'success');
+		addLog(
+			`✅ COMPLETED: ${activeScenario.chaosType.name} on ${activeScenario.server.label}. All checks passed.`,
+			'success'
+		);
 		currentFlowSteps = currentFlowSteps.map((fs) => ({ ...fs, status: 'completed' }));
 		resetToNormal();
 	}
@@ -993,56 +1079,104 @@
 </script>
 
 <!-- ─── ROOT ──────────────────────────────────────────────────────────────── -->
-<div class={`flex min-h-screen flex-col font-sans transition-colors duration-200 ${
-	isDark ? 'bg-zinc-950 text-zinc-100 selection:bg-amber-500/30' : 'bg-slate-50 text-slate-900 selection:bg-amber-500/20'
-}`}>
-
+<div
+	class={`flex min-h-screen flex-col font-sans transition-colors duration-200 ${
+		isDark
+			? 'bg-zinc-950 text-zinc-100 selection:bg-amber-500/30'
+			: 'bg-slate-50 text-slate-900 selection:bg-amber-500/20'
+	}`}
+>
 	<!-- ─── HEADER ────────────────────────────────────────────────────────── -->
-	<header class={`sticky top-0 z-30 border-b px-4 py-3 backdrop-blur-md transition-colors lg:px-8 ${
-		isDark ? 'border-zinc-800 bg-zinc-900/60' : 'border-slate-200 bg-white/90 shadow-xs'
-	}`}>
+	<header
+		class={`sticky top-0 z-30 border-b px-4 py-3 backdrop-blur-md transition-colors lg:px-8 ${
+			isDark ? 'border-zinc-800 bg-zinc-900/60' : 'border-slate-200 bg-white/90 shadow-xs'
+		}`}
+	>
 		<div class="mx-auto flex max-w-7xl flex-col justify-between gap-4 md:flex-row md:items-center">
 			<!-- Brand with Backend Status Pill -->
 			<div>
 				<div class="flex items-center space-x-2">
-					<h1 class={`font-mono text-lg font-bold tracking-tight ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>
-						CHAOS MATRIX <span class={`rounded px-2 py-0.5 text-xs font-normal ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-600'}`}>v3.0</span>
+					<h1
+						class={`font-mono text-lg font-bold tracking-tight ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}
+					>
+						CHAOS MATRIX <span
+							class={`rounded px-2 py-0.5 text-xs font-normal ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-600'}`}
+							>v3.0</span
+						>
 					</h1>
-					<span class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium border transition-colors ${
-						backendConnected
-							? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-							: isDark
-								? 'border-zinc-700 bg-zinc-800 text-zinc-400'
-								: 'border-slate-300 bg-slate-100 text-slate-600'
-					}`}>
-						<span class={`h-1.5 w-1.5 rounded-full ${backendConnected ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'}`}></span>
+					<span
+						class={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium transition-colors ${
+							backendConnected
+								? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+								: isDark
+									? 'border-zinc-700 bg-zinc-800 text-zinc-400'
+									: 'border-slate-300 bg-slate-100 text-slate-600'
+						}`}
+					>
+						<span
+							class={`h-1.5 w-1.5 rounded-full ${backendConnected ? 'animate-pulse bg-emerald-500' : 'bg-zinc-400'}`}
+						></span>
 						{backendConnected ? 'API Connected' : 'Standalone'}
 					</span>
 				</div>
-				<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>Mivein Infrastructure Fault Injection Testbed</p>
+				<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+					Mivein Infrastructure Fault Injection Testbed
+				</p>
 			</div>
 
 			<div class="flex flex-wrap items-center gap-3">
 				<!-- Metrics ticker -->
-				<div class={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2 font-mono text-xs lg:gap-6 ${
-					isDark ? 'border-zinc-800 bg-zinc-950/80' : 'border-slate-200 bg-slate-100/90 shadow-2xs'
-				}`}>
-					<div class={`flex items-center space-x-2 border-r pr-3 ${isDark ? 'border-zinc-800' : 'border-slate-300'}`}>
+				<div
+					class={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2 font-mono text-xs lg:gap-6 ${
+						isDark
+							? 'border-zinc-800 bg-zinc-950/80'
+							: 'border-slate-200 bg-slate-100/90 shadow-2xs'
+					}`}
+				>
+					<div
+						class={`flex items-center space-x-2 border-r pr-3 ${isDark ? 'border-zinc-800' : 'border-slate-300'}`}
+					>
 						<span class={isDark ? 'text-zinc-500' : 'text-slate-500'}>STATUS:</span>
-						<span class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-							metrics.systemHealth === 'HEALTHY'
-								? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-								: metrics.systemHealth === 'DEGRADED'
-									? 'border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-									: 'animate-pulse border border-red-500/40 bg-red-500/20 text-red-700 dark:text-red-400'
-						}`}>
-							{#if metrics.systemHealth === 'HEALTHY'}<ShieldCheck class="h-3.5 w-3.5" />{:else if metrics.systemHealth === 'DEGRADED'}<AlertTriangle class="h-3.5 w-3.5" />{:else}<Radio class="h-3.5 w-3.5 animate-spin" />{/if}
+						<span
+							class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+								metrics.systemHealth === 'HEALTHY'
+									? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+									: metrics.systemHealth === 'DEGRADED'
+										? 'border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+										: 'animate-pulse border border-red-500/40 bg-red-500/20 text-red-700 dark:text-red-400'
+							}`}
+						>
+							{#if metrics.systemHealth === 'HEALTHY'}<ShieldCheck
+									class="h-3.5 w-3.5"
+								/>{:else if metrics.systemHealth === 'DEGRADED'}<AlertTriangle
+									class="h-3.5 w-3.5"
+								/>{:else}<Radio class="h-3.5 w-3.5 animate-spin" />{/if}
 							{metrics.systemHealth}
 						</span>
 					</div>
-					<div class="flex items-center gap-1.5"><Activity class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-500' : 'text-slate-400'}`} /><span class={isDark ? 'text-zinc-400' : 'text-slate-600'}>RPS:</span><span class={`font-bold ${isDark ? 'text-zinc-200' : 'text-slate-900'}`}>{metrics.rps}</span></div>
-					<div class="flex items-center gap-1.5"><XCircle class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-500' : 'text-slate-400'}`} /><span class={isDark ? 'text-zinc-400' : 'text-slate-600'}>Err:</span><span class={`font-bold ${metrics.errorRate > 5 ? 'text-red-600 dark:text-red-400' : isDark ? 'text-zinc-200' : 'text-slate-900'}`}>{metrics.errorRate}%</span></div>
-					<div class="flex items-center gap-1.5"><Clock class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-500' : 'text-slate-400'}`} /><span class={isDark ? 'text-zinc-400' : 'text-slate-600'}>p99:</span><span class={`font-bold ${metrics.avgLatency > 300 ? 'text-amber-600 dark:text-amber-400' : isDark ? 'text-zinc-200' : 'text-slate-900'}`}>{metrics.avgLatency}ms</span></div>
+					<div class="flex items-center gap-1.5">
+						<Activity class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-500' : 'text-slate-400'}`} /><span
+							class={isDark ? 'text-zinc-400' : 'text-slate-600'}>RPS:</span
+						><span class={`font-bold ${isDark ? 'text-zinc-200' : 'text-slate-900'}`}
+							>{metrics.rps}</span
+						>
+					</div>
+					<div class="flex items-center gap-1.5">
+						<XCircle class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-500' : 'text-slate-400'}`} /><span
+							class={isDark ? 'text-zinc-400' : 'text-slate-600'}>Err:</span
+						><span
+							class={`font-bold ${metrics.errorRate > 5 ? 'text-red-600 dark:text-red-400' : isDark ? 'text-zinc-200' : 'text-slate-900'}`}
+							>{metrics.errorRate}%</span
+						>
+					</div>
+					<div class="flex items-center gap-1.5">
+						<Clock class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-500' : 'text-slate-400'}`} /><span
+							class={isDark ? 'text-zinc-400' : 'text-slate-600'}>p99:</span
+						><span
+							class={`font-bold ${metrics.avgLatency > 300 ? 'text-amber-600 dark:text-amber-400' : isDark ? 'text-zinc-200' : 'text-slate-900'}`}
+							>{metrics.avgLatency}ms</span
+						>
+					</div>
 				</div>
 
 				<!-- Theme Switcher Button -->
@@ -1051,7 +1185,7 @@
 					class={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 font-mono text-xs font-semibold transition-all ${
 						isDark
 							? 'border-zinc-800 bg-zinc-900 text-amber-400 hover:border-zinc-700 hover:bg-zinc-800'
-							: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs'
+							: 'border-slate-300 bg-white text-slate-700 shadow-2xs hover:bg-slate-100'
 					}`}
 					aria-label="Switch Theme"
 					title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
@@ -1070,46 +1204,81 @@
 
 	<!-- ─── MAIN ──────────────────────────────────────────────────────────── -->
 	<main class="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 lg:px-8">
-
 		<!-- ── EXECUTION MONITOR (only when active) ───────────────────────── -->
 		{#if activeId && activeScenario}
-			<div class={`relative overflow-hidden rounded-2xl border p-6 shadow-2xl transition-colors ${
-				isDark ? 'border-zinc-800 bg-zinc-900/95' : 'border-slate-200 bg-white shadow-slate-200/50'
-			}`}>
-				<div class={`mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3 ${isDark ? 'border-zinc-800/80' : 'border-slate-200'}`}>
+			<div
+				class={`relative overflow-hidden rounded-2xl border p-6 shadow-2xl transition-colors ${
+					isDark
+						? 'border-zinc-800 bg-zinc-900/95'
+						: 'border-slate-200 bg-white shadow-slate-200/50'
+				}`}
+			>
+				<div
+					class={`mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3 ${isDark ? 'border-zinc-800/80' : 'border-slate-200'}`}
+				>
 					<div class="flex items-center gap-2">
 						<Layers class="h-5 w-5 text-amber-500" />
-						<h2 class={`font-mono text-sm font-bold tracking-wide uppercase ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>Infrastructure Flow Monitor</h2>
+						<h2
+							class={`font-mono text-sm font-bold tracking-wide uppercase ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}
+						>
+							Infrastructure Flow Monitor
+						</h2>
 					</div>
-					<span class={`font-mono text-[11px] uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}>
-						State: <span class="font-semibold text-amber-600 dark:text-amber-400">SIMULATION ACTIVE</span>
+					<span
+						class={`font-mono text-[11px] uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}
+					>
+						State: <span class="font-semibold text-amber-600 dark:text-amber-400"
+							>SIMULATION ACTIVE</span
+						>
 					</span>
 				</div>
 
 				<div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
 					<!-- Topology -->
 					<div class="space-y-2 lg:col-span-5">
-						<span class={`font-mono text-[10px] tracking-wider uppercase ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>Target Topology State</span>
+						<span
+							class={`font-mono text-[10px] tracking-wider uppercase ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}
+							>Target Topology State</span
+						>
 						<div class="grid grid-cols-1 gap-2">
 							{#each currentTopology as node (node.id)}
 								{@const NodeIcon = nodeTypeIcon[node.type] ?? Server}
-								<div class={`flex items-center justify-between rounded-xl border px-3.5 py-2 font-mono text-xs transition-all ${
-									node.status === 'online'
-										? isDark ? 'border-emerald-500/30 bg-emerald-950/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50 text-emerald-900'
-										: node.status === 'offline'
-											? isDark ? 'animate-pulse border-red-500/40 bg-red-950/30 text-red-400' : 'animate-pulse border-red-300 bg-red-50 text-red-800'
-											: node.status === 'spawning'
-												? isDark ? 'border-amber-500/40 bg-amber-950/20 text-amber-300' : 'border-amber-300 bg-amber-50 text-amber-900'
-												: isDark ? 'border-zinc-700 bg-zinc-800/60 text-zinc-300' : 'border-slate-300 bg-slate-100 text-slate-800'
-								}`}>
+								<div
+									class={`flex items-center justify-between rounded-xl border px-3.5 py-2 font-mono text-xs transition-all ${
+										node.status === 'online'
+											? isDark
+												? 'border-emerald-500/30 bg-emerald-950/10 text-emerald-300'
+												: 'border-emerald-300 bg-emerald-50 text-emerald-900'
+											: node.status === 'offline'
+												? isDark
+													? 'animate-pulse border-red-500/40 bg-red-950/30 text-red-400'
+													: 'animate-pulse border-red-300 bg-red-50 text-red-800'
+												: node.status === 'spawning'
+													? isDark
+														? 'border-amber-500/40 bg-amber-950/20 text-amber-300'
+														: 'border-amber-300 bg-amber-50 text-amber-900'
+													: isDark
+														? 'border-zinc-700 bg-zinc-800/60 text-zinc-300'
+														: 'border-slate-300 bg-slate-100 text-slate-800'
+									}`}
+								>
 									<div class="flex items-center gap-2.5">
-										<span class={`h-2 w-2 rounded-full ${
-											node.status === 'online' ? 'bg-emerald-500' : node.status === 'offline' ? 'bg-red-500' : 'animate-ping bg-amber-400'
-										}`}></span>
+										<span
+											class={`h-2 w-2 rounded-full ${
+												node.status === 'online'
+													? 'bg-emerald-500'
+													: node.status === 'offline'
+														? 'bg-red-500'
+														: 'animate-ping bg-amber-400'
+											}`}
+										></span>
 										<NodeIcon class="h-3.5 w-3.5 opacity-60" />
 										<span class="font-semibold">{node.name}</span>
 									</div>
-									<span class={`rounded px-2 py-0.5 text-[10px] ${isDark ? 'bg-zinc-950/80 text-zinc-400' : 'bg-slate-200/80 text-slate-700'}`}>{node.load}</span>
+									<span
+										class={`rounded px-2 py-0.5 text-[10px] ${isDark ? 'bg-zinc-950/80 text-zinc-400' : 'bg-slate-200/80 text-slate-700'}`}
+										>{node.load}</span
+									>
 								</div>
 							{/each}
 						</div>
@@ -1118,30 +1287,58 @@
 					<!-- Flow steps + active banner -->
 					<div class="space-y-3 lg:col-span-7">
 						<!-- Active scenario banner -->
-						<div class={`relative overflow-hidden rounded-xl border p-4 ${
-							isDark
-								? 'border-amber-500/50 bg-linear-to-r from-amber-950/40 via-zinc-900 to-zinc-900'
-								: 'border-amber-300 bg-linear-to-r from-amber-50 via-amber-50/30 to-white shadow-2xs'
-						}`}>
-							<div class="pointer-events-none absolute top-0 right-0 h-40 w-40 rounded-full bg-amber-500/5 blur-2xl"></div>
-							<div class="relative z-10 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+						<div
+							class={`relative overflow-hidden rounded-xl border p-4 ${
+								isDark
+									? 'border-amber-500/50 bg-linear-to-r from-amber-950/40 via-zinc-900 to-zinc-900'
+									: 'border-amber-300 bg-linear-to-r from-amber-50 via-amber-50/30 to-white shadow-2xs'
+							}`}
+						>
+							<div
+								class="pointer-events-none absolute top-0 right-0 h-40 w-40 rounded-full bg-amber-500/5 blur-2xl"
+							></div>
+							<div
+								class="relative z-10 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
+							>
 								<div class="space-y-1">
 									<div class="flex items-center gap-2">
 										<span class="relative flex h-3 w-3">
-											<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+											<span
+												class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"
+											></span>
 											<span class="relative inline-flex h-3 w-3 rounded-full bg-amber-500"></span>
 										</span>
-										<span class="font-mono text-[10px] font-bold tracking-wider text-amber-600 dark:text-amber-400 uppercase">EXECUTION IN PROGRESS</span>
+										<span
+											class="font-mono text-[10px] font-bold tracking-wider text-amber-600 uppercase dark:text-amber-400"
+											>EXECUTION IN PROGRESS</span
+										>
 									</div>
-									<p class={`text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>{activeScenario.chaosType.name}</p>
-									<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>Target: <span class={`font-semibold ${isDark ? 'text-zinc-200' : 'text-slate-900'}`}>{activeScenario.server.label}</span> · {activeScenario.server.sublabel}</p>
+									<p class={`text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>
+										{activeScenario.chaosType.name}
+									</p>
+									<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>
+										Target: <span
+											class={`font-semibold ${isDark ? 'text-zinc-200' : 'text-slate-900'}`}
+											>{activeScenario.server.label}</span
+										>
+										· {activeScenario.server.sublabel}
+									</p>
 								</div>
 								<div class="flex items-center gap-4">
 									<div class="text-right font-mono">
-										<div class="text-2xl font-black text-amber-600 dark:text-amber-400">{activeScenario.durationSec - elapsedSec}s</div>
-										<div class={`text-[10px] tracking-widest uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}>Remaining</div>
+										<div class="text-2xl font-black text-amber-600 dark:text-amber-400">
+											{activeScenario.durationSec - elapsedSec}s
+										</div>
+										<div
+											class={`text-[10px] tracking-widest uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}
+										>
+											Remaining
+										</div>
 									</div>
-									<button onclick={abortTest} class="flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold tracking-wider text-white uppercase shadow-lg shadow-red-950/50 transition-all hover:bg-red-500 active:scale-95">
+									<button
+										onclick={abortTest}
+										class="flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold tracking-wider text-white uppercase shadow-lg shadow-red-950/50 transition-all hover:bg-red-500 active:scale-95"
+									>
 										<Square class="h-4 w-4 fill-current" />
 										<span>Abort</span>
 									</button>
@@ -1149,20 +1346,34 @@
 							</div>
 							<!-- Progress bar -->
 							<div class="mt-3 space-y-1">
-								<div class={`flex justify-between font-mono text-[10px] ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}>
+								<div
+									class={`flex justify-between font-mono text-[10px] ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}
+								>
 									<span>PROGRESS</span>
-									<span class="text-amber-600 dark:text-amber-400 font-semibold">{Math.round((elapsedSec / activeScenario.durationSec) * 100)}% ({elapsedSec}s / {activeScenario.durationSec}s)</span>
+									<span class="font-semibold text-amber-600 dark:text-amber-400"
+										>{Math.round((elapsedSec / activeScenario.durationSec) * 100)}% ({elapsedSec}s / {activeScenario.durationSec}s)</span
+									>
 								</div>
-								<div class={`h-2 w-full overflow-hidden rounded-full border ${isDark ? 'border-zinc-800 bg-zinc-950' : 'border-slate-200 bg-slate-100'}`}>
-									<div class="h-full rounded-full bg-linear-to-r from-amber-600 to-amber-400 shadow-lg shadow-amber-500/50 transition-all duration-1000 ease-linear" style="width: {(elapsedSec / activeScenario.durationSec) * 100}%"></div>
+								<div
+									class={`h-2 w-full overflow-hidden rounded-full border ${isDark ? 'border-zinc-800 bg-zinc-950' : 'border-slate-200 bg-slate-100'}`}
+								>
+									<div
+										class="h-full rounded-full bg-linear-to-r from-amber-600 to-amber-400 shadow-lg shadow-amber-500/50 transition-all duration-1000 ease-linear"
+										style="width: {(elapsedSec / activeScenario.durationSec) * 100}%"
+									></div>
 								</div>
 							</div>
 						</div>
 
 						<!-- Flow steps -->
 						<div class="space-y-1">
-							<span class={`font-mono text-[10px] tracking-wider uppercase ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>Recovery Sequence</span>
-							<div class={`space-y-2 rounded-xl border p-4 ${isDark ? 'border-zinc-800 bg-zinc-950/80' : 'border-slate-200 bg-slate-50'}`}>
+							<span
+								class={`font-mono text-[10px] tracking-wider uppercase ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}
+								>Recovery Sequence</span
+							>
+							<div
+								class={`space-y-2 rounded-xl border p-4 ${isDark ? 'border-zinc-800 bg-zinc-950/80' : 'border-slate-200 bg-slate-50'}`}
+							>
 								{#each currentFlowSteps as fs (fs.step)}
 									<div class="flex items-start gap-3 font-mono text-xs">
 										<div class="mt-0.5 shrink-0">
@@ -1173,17 +1384,28 @@
 											{:else if fs.status === 'failed'}
 												<XCircle class="h-4 w-4 text-red-500" />
 											{:else}
-												<span class={`flex h-4 w-4 items-center justify-center rounded-full border text-[9px] ${
-													isDark ? 'border-zinc-700 text-zinc-500' : 'border-slate-300 text-slate-400'
-												}`}>{fs.step}</span>
+												<span
+													class={`flex h-4 w-4 items-center justify-center rounded-full border text-[9px] ${
+														isDark
+															? 'border-zinc-700 text-zinc-500'
+															: 'border-slate-300 text-slate-400'
+													}`}>{fs.step}</span
+												>
 											{/if}
 										</div>
-										<span class={`${
-											fs.status === 'completed' ? 'text-emerald-700 dark:text-emerald-300 line-through opacity-80'
-											: fs.status === 'active' ? 'font-bold text-amber-700 dark:text-amber-300'
-											: fs.status === 'failed' ? 'font-semibold text-red-700 dark:text-red-300'
-											: isDark ? 'text-zinc-500' : 'text-slate-500'
-										}`}>{fs.text}</span>
+										<span
+											class={`${
+												fs.status === 'completed'
+													? 'text-emerald-700 line-through opacity-80 dark:text-emerald-300'
+													: fs.status === 'active'
+														? 'font-bold text-amber-700 dark:text-amber-300'
+														: fs.status === 'failed'
+															? 'font-semibold text-red-700 dark:text-red-300'
+															: isDark
+																? 'text-zinc-500'
+																: 'text-slate-500'
+											}`}>{fs.text}</span
+										>
 									</div>
 								{/each}
 							</div>
@@ -1195,18 +1417,33 @@
 
 		<!-- ── STEP INDICATOR ─────────────────────────────────────────────── -->
 		<div class="flex items-center gap-3 font-mono text-xs">
-			<div class={`flex items-center gap-1.5 rounded-full px-3 py-1 ${!activeId ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold' : isDark ? 'bg-zinc-800 text-zinc-500' : 'bg-slate-200 text-slate-500'}`}>
-				<span class="flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-zinc-950">1</span>
+			<div
+				class={`flex items-center gap-1.5 rounded-full px-3 py-1 ${!activeId ? 'bg-amber-500/20 font-semibold text-amber-700 dark:text-amber-300' : isDark ? 'bg-zinc-800 text-zinc-500' : 'bg-slate-200 text-slate-500'}`}
+			>
+				<span
+					class="flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-zinc-950"
+					>1</span
+				>
 				Select Chaos Type
 			</div>
 			<ChevronRight class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-600' : 'text-slate-400'}`} />
-			<div class={`flex items-center gap-1.5 rounded-full px-3 py-1 ${showServerModal ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold' : isDark ? 'bg-zinc-800 text-zinc-500' : 'bg-slate-200 text-slate-500'}`}>
-				<span class={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${isDark ? 'bg-zinc-700 text-zinc-300' : 'bg-slate-300 text-slate-700'}`}>2</span>
+			<div
+				class={`flex items-center gap-1.5 rounded-full px-3 py-1 ${showServerModal ? 'bg-amber-500/20 font-semibold text-amber-700 dark:text-amber-300' : isDark ? 'bg-zinc-800 text-zinc-500' : 'bg-slate-200 text-slate-500'}`}
+			>
+				<span
+					class={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${isDark ? 'bg-zinc-700 text-zinc-300' : 'bg-slate-300 text-slate-700'}`}
+					>2</span
+				>
 				Choose Target Server
 			</div>
 			<ChevronRight class={`h-3.5 w-3.5 ${isDark ? 'text-zinc-600' : 'text-slate-400'}`} />
-			<div class={`flex items-center gap-1.5 rounded-full px-3 py-1 ${activeId ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold' : isDark ? 'bg-zinc-800 text-zinc-500' : 'bg-slate-200 text-slate-500'}`}>
-				<span class={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${isDark ? 'bg-zinc-700 text-zinc-300' : 'bg-slate-300 text-slate-700'}`}>3</span>
+			<div
+				class={`flex items-center gap-1.5 rounded-full px-3 py-1 ${activeId ? 'bg-emerald-500/20 font-semibold text-emerald-700 dark:text-emerald-300' : isDark ? 'bg-zinc-800 text-zinc-500' : 'bg-slate-200 text-slate-500'}`}
+			>
+				<span
+					class={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${isDark ? 'bg-zinc-700 text-zinc-300' : 'bg-slate-300 text-slate-700'}`}
+					>3</span
+				>
 				Execute
 			</div>
 		</div>
@@ -1217,7 +1454,10 @@
 			<div class="mb-2">
 				<div class="mb-3 flex items-center gap-2">
 					<div class={`h-px flex-1 ${isDark ? 'bg-indigo-500/20' : 'bg-indigo-200'}`}></div>
-					<span class="font-mono text-[10px] tracking-widest text-indigo-600 dark:text-indigo-400 font-semibold uppercase">VM / LXC — Proxmox</span>
+					<span
+						class="font-mono text-[10px] font-semibold tracking-widest text-indigo-600 uppercase dark:text-indigo-400"
+						>VM / LXC — Proxmox</span
+					>
 					<div class={`h-px flex-1 ${isDark ? 'bg-indigo-500/20' : 'bg-indigo-200'}`}></div>
 				</div>
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -1225,9 +1465,10 @@
 						{@const Icon = chaos.icon}
 						{@const isRunning = activeId !== null && activeId.startsWith(chaos.id + ':')}
 						{@const isLocked = activeId !== null && !isRunning}
+						{@const isDisabled = !chaos.enabled}
 						<button
 							onclick={() => onChaosCardClick(chaos)}
-							disabled={isLocked || isRunning}
+							disabled={isLocked || isRunning || isDisabled}
 							class={`group relative flex flex-col gap-3 overflow-hidden rounded-2xl border p-5 text-left transition-all duration-300 ${
 								isRunning
 									? 'border-amber-500/60 bg-amber-950/10 shadow-xl ring-1 ring-amber-500/30'
@@ -1235,18 +1476,28 @@
 										? isDark
 											? 'cursor-not-allowed border-zinc-800/60 bg-zinc-900/30 opacity-50'
 											: 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-50'
-										: isDark
-											? 'cursor-pointer border-zinc-800 bg-zinc-900/70 hover:border-indigo-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-indigo-950/20 active:scale-[0.98]'
-											: 'cursor-pointer border-slate-200 bg-white hover:border-indigo-400 hover:bg-slate-50 hover:shadow-md active:scale-[0.98]'
+										: isDisabled
+											? isDark
+												? 'cursor-not-allowed border-zinc-800/70 bg-zinc-900/40 opacity-60'
+												: 'cursor-not-allowed border-slate-200 bg-slate-100/80 opacity-60'
+											: isDark
+												? 'cursor-pointer border-zinc-800 bg-zinc-900/70 hover:border-indigo-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-indigo-950/20 active:scale-[0.98]'
+												: 'cursor-pointer border-slate-200 bg-white hover:border-indigo-400 hover:bg-slate-50 hover:shadow-md active:scale-[0.98]'
 							}`}
 						>
 							{#if isLocked}
-								<div class={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[1px] ${
-									isDark ? 'bg-zinc-950/50' : 'bg-slate-900/10'
-								}`}>
-									<div class={`flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-xs ${
-										isDark ? 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300' : 'border-slate-300 bg-white text-slate-700 shadow-xs'
-									}`}>
+								<div
+									class={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[1px] ${
+										isDark ? 'bg-zinc-950/50' : 'bg-slate-900/10'
+									}`}
+								>
+									<div
+										class={`flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-xs ${
+											isDark
+												? 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300'
+												: 'border-slate-300 bg-white text-slate-700 shadow-xs'
+										}`}
+									>
 										<Lock class="h-3.5 w-3.5 text-amber-500" />
 										<span>Locked</span>
 									</div>
@@ -1255,19 +1506,34 @@
 
 							<!-- Card header -->
 							<div class="flex items-start justify-between gap-2">
-								<div class={`rounded-xl border p-2.5 transition-colors ${
-									isRunning
-										? 'border-amber-500/40 bg-amber-500/20 text-amber-500'
-										: 'border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:border-indigo-500/40 group-hover:bg-indigo-500/20'
-								}`}>
+								<div
+									class={`rounded-xl border p-2.5 transition-colors ${
+										isRunning
+											? 'border-amber-500/40 bg-amber-500/20 text-amber-500'
+											: 'border-indigo-500/20 bg-indigo-500/10 text-indigo-600 group-hover:border-indigo-500/40 group-hover:bg-indigo-500/20 dark:text-indigo-400'
+									}`}
+								>
 									<Icon class="h-5 w-5" />
 								</div>
 								<div class="flex flex-col items-end gap-1">
-									<span class={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase ${riskColor[chaos.risk]}`}>
+									<span
+										class={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase ${riskColor[chaos.risk]}`}
+									>
 										{chaos.risk} risk
 									</span>
 									{#if isRunning}
-										<span class="animate-pulse rounded-full border border-amber-500/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase">RUNNING</span>
+										<span
+											class="animate-pulse rounded-full border border-amber-500/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-600 uppercase dark:text-amber-400"
+											>RUNNING</span
+										>
+									{:else if isDisabled}
+										<span
+											class={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+												isDark
+													? 'border-zinc-700 bg-zinc-800/80 text-zinc-300'
+													: 'border-slate-300 bg-slate-200/80 text-slate-700'
+											}`}>COMING SOON</span
+										>
 									{/if}
 								</div>
 							</div>
@@ -1275,33 +1541,58 @@
 							<!-- Card body -->
 							<div class="flex-1 space-y-1.5">
 								<div>
-									<span class="font-mono text-[9px] tracking-widest text-indigo-600 dark:text-indigo-400 font-semibold uppercase">{chaos.shortName}</span>
-									<h3 class={`text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>{chaos.name}</h3>
+									<span
+										class="font-mono text-[9px] font-semibold tracking-widest text-indigo-600 uppercase dark:text-indigo-400"
+										>{chaos.shortName}</span
+									>
+									<h3 class={`text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>
+										{chaos.name}
+									</h3>
 								</div>
-								<p class={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>{chaos.description}</p>
+								<p class={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>
+									{chaos.description}
+								</p>
 							</div>
 
 							<!-- What it tests -->
-							<div class={`rounded-lg border px-3 py-2 ${
-								isDark ? 'border-zinc-800/60 bg-zinc-950/60' : 'border-slate-200 bg-slate-100/70'
-							}`}>
-								<span class={`font-mono text-[9px] tracking-wider uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}>Tests</span>
-								<p class={`mt-0.5 text-[11px] ${isDark ? 'text-zinc-300' : 'text-slate-800'}`}>{chaos.whatItTests}</p>
+							<div
+								class={`rounded-lg border px-3 py-2 ${
+									isDark ? 'border-zinc-800/60 bg-zinc-950/60' : 'border-slate-200 bg-slate-100/70'
+								}`}
+							>
+								<span
+									class={`font-mono text-[9px] tracking-wider uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}
+									>Tests</span
+								>
+								<p class={`mt-0.5 text-[11px] ${isDark ? 'text-zinc-300' : 'text-slate-800'}`}>
+									{chaos.whatItTests}
+								</p>
 							</div>
 
 							<!-- CTA -->
-							<div class={`flex items-center justify-center gap-2 rounded-xl py-2.5 font-mono text-xs font-semibold transition-all ${
-								isRunning
-									? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-									: isLocked
-										? isDark ? 'bg-zinc-800/40 text-zinc-600' : 'bg-slate-200/50 text-slate-400'
-										: isDark
-											? 'bg-zinc-800 text-zinc-300 group-hover:bg-indigo-500/20 group-hover:text-indigo-300'
-											: 'bg-slate-100 text-slate-700 group-hover:bg-indigo-600 group-hover:text-white'
-							}`}>
+							<div
+								class={`flex items-center justify-center gap-2 rounded-xl py-2.5 font-mono text-xs font-semibold transition-all ${
+									isRunning
+										? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+										: isLocked
+											? isDark
+												? 'bg-zinc-800/40 text-zinc-600'
+												: 'bg-slate-200/50 text-slate-400'
+											: isDisabled
+												? isDark
+													? 'bg-zinc-800/60 text-zinc-500'
+													: 'bg-slate-200/70 text-slate-500'
+												: isDark
+													? 'bg-zinc-800 text-zinc-300 group-hover:bg-indigo-500/20 group-hover:text-indigo-300'
+													: 'bg-slate-100 text-slate-700 group-hover:bg-indigo-600 group-hover:text-white'
+								}`}
+							>
 								{#if isRunning}
 									<RefreshCw class="h-3.5 w-3.5 animate-spin" />
 									<span>Running...</span>
+								{:else if isDisabled}
+									<Lock class="h-3.5 w-3.5" />
+									<span>Belum Tersedia</span>
 								{:else}
 									<Play class="h-3.5 w-3.5 fill-current" />
 									<span>Select Servers</span>
@@ -1317,7 +1608,10 @@
 			<div class="mt-6">
 				<div class="mb-3 flex items-center gap-2">
 					<div class={`h-px flex-1 ${isDark ? 'bg-sky-500/20' : 'bg-sky-200'}`}></div>
-					<span class="font-mono text-[10px] tracking-widest text-sky-600 dark:text-sky-400 font-semibold uppercase">NOMAD — Container / Podman</span>
+					<span
+						class="font-mono text-[10px] font-semibold tracking-widest text-sky-600 uppercase dark:text-sky-400"
+						>NOMAD — Container / Podman</span
+					>
 					<div class={`h-px flex-1 ${isDark ? 'bg-sky-500/20' : 'bg-sky-200'}`}></div>
 				</div>
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -1325,9 +1619,10 @@
 						{@const Icon = chaos.icon}
 						{@const isRunning = activeId !== null && activeId.startsWith(chaos.id + ':')}
 						{@const isLocked = activeId !== null && !isRunning}
+						{@const isDisabled = !chaos.enabled}
 						<button
 							onclick={() => onChaosCardClick(chaos)}
-							disabled={isLocked || isRunning}
+							disabled={isLocked || isRunning || isDisabled}
 							class={`group relative flex flex-col gap-3 overflow-hidden rounded-2xl border p-5 text-left transition-all duration-300 ${
 								isRunning
 									? 'border-amber-500/60 bg-amber-950/10 shadow-xl ring-1 ring-amber-500/30'
@@ -1335,18 +1630,28 @@
 										? isDark
 											? 'cursor-not-allowed border-zinc-800/60 bg-zinc-900/30 opacity-50'
 											: 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-50'
-										: isDark
-											? 'cursor-pointer border-zinc-800 bg-zinc-900/70 hover:border-sky-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-sky-950/20 active:scale-[0.98]'
-											: 'cursor-pointer border-slate-200 bg-white hover:border-sky-400 hover:bg-slate-50 hover:shadow-md active:scale-[0.98]'
+										: isDisabled
+											? isDark
+												? 'cursor-not-allowed border-zinc-800/70 bg-zinc-900/40 opacity-60'
+												: 'cursor-not-allowed border-slate-200 bg-slate-100/80 opacity-60'
+											: isDark
+												? 'cursor-pointer border-zinc-800 bg-zinc-900/70 hover:border-sky-500/50 hover:bg-zinc-900/90 hover:shadow-lg hover:shadow-sky-950/20 active:scale-[0.98]'
+												: 'cursor-pointer border-slate-200 bg-white hover:border-sky-400 hover:bg-slate-50 hover:shadow-md active:scale-[0.98]'
 							}`}
 						>
 							{#if isLocked}
-								<div class={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[1px] ${
-									isDark ? 'bg-zinc-950/50' : 'bg-slate-900/10'
-								}`}>
-									<div class={`flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-xs ${
-										isDark ? 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300' : 'border-slate-300 bg-white text-slate-700 shadow-xs'
-									}`}>
+								<div
+									class={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center backdrop-blur-[1px] ${
+										isDark ? 'bg-zinc-950/50' : 'bg-slate-900/10'
+									}`}
+								>
+									<div
+										class={`flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-xs ${
+											isDark
+												? 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300'
+												: 'border-slate-300 bg-white text-slate-700 shadow-xs'
+										}`}
+									>
 										<Lock class="h-3.5 w-3.5 text-amber-500" />
 										<span>Locked</span>
 									</div>
@@ -1354,50 +1659,90 @@
 							{/if}
 
 							<div class="flex items-start justify-between gap-2">
-								<div class={`rounded-xl border p-2.5 transition-colors ${
-									isRunning
-										? 'border-amber-500/40 bg-amber-500/20 text-amber-500'
-										: 'border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 group-hover:border-sky-500/40 group-hover:bg-sky-500/20'
-								}`}>
+								<div
+									class={`rounded-xl border p-2.5 transition-colors ${
+										isRunning
+											? 'border-amber-500/40 bg-amber-500/20 text-amber-500'
+											: 'border-sky-500/20 bg-sky-500/10 text-sky-600 group-hover:border-sky-500/40 group-hover:bg-sky-500/20 dark:text-sky-400'
+									}`}
+								>
 									<Icon class="h-5 w-5" />
 								</div>
 								<div class="flex flex-col items-end gap-1">
-									<span class={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase ${riskColor[chaos.risk]}`}>
+									<span
+										class={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase ${riskColor[chaos.risk]}`}
+									>
 										{chaos.risk} risk
 									</span>
 									{#if isRunning}
-										<span class="animate-pulse rounded-full border border-amber-500/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase">RUNNING</span>
+										<span
+											class="animate-pulse rounded-full border border-amber-500/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-600 uppercase dark:text-amber-400"
+											>RUNNING</span
+										>
+									{:else if isDisabled}
+										<span
+											class={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+												isDark
+													? 'border-zinc-700 bg-zinc-800/80 text-zinc-300'
+													: 'border-slate-300 bg-slate-200/80 text-slate-700'
+											}`}>COMING SOON</span
+										>
 									{/if}
 								</div>
 							</div>
 
 							<div class="flex-1 space-y-1.5">
 								<div>
-									<span class="font-mono text-[9px] tracking-widest text-sky-600 dark:text-sky-400 font-semibold uppercase">{chaos.shortName}</span>
-									<h3 class={`text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>{chaos.name}</h3>
+									<span
+										class="font-mono text-[9px] font-semibold tracking-widest text-sky-600 uppercase dark:text-sky-400"
+										>{chaos.shortName}</span
+									>
+									<h3 class={`text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>
+										{chaos.name}
+									</h3>
 								</div>
-								<p class={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>{chaos.description}</p>
+								<p class={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>
+									{chaos.description}
+								</p>
 							</div>
 
-							<div class={`rounded-lg border px-3 py-2 ${
-								isDark ? 'border-zinc-800/60 bg-zinc-950/60' : 'border-slate-200 bg-slate-100/70'
-							}`}>
-								<span class={`font-mono text-[9px] tracking-wider uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}>Tests</span>
-								<p class={`mt-0.5 text-[11px] ${isDark ? 'text-zinc-300' : 'text-slate-800'}`}>{chaos.whatItTests}</p>
+							<div
+								class={`rounded-lg border px-3 py-2 ${
+									isDark ? 'border-zinc-800/60 bg-zinc-950/60' : 'border-slate-200 bg-slate-100/70'
+								}`}
+							>
+								<span
+									class={`font-mono text-[9px] tracking-wider uppercase ${isDark ? 'text-zinc-500' : 'text-slate-500'}`}
+									>Tests</span
+								>
+								<p class={`mt-0.5 text-[11px] ${isDark ? 'text-zinc-300' : 'text-slate-800'}`}>
+									{chaos.whatItTests}
+								</p>
 							</div>
 
-							<div class={`flex items-center justify-center gap-2 rounded-xl py-2.5 font-mono text-xs font-semibold transition-all ${
-								isRunning
-									? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-									: isLocked
-										? isDark ? 'bg-zinc-800/40 text-zinc-600' : 'bg-slate-200/50 text-slate-400'
-										: isDark
-											? 'bg-zinc-800 text-zinc-300 group-hover:bg-sky-500/20 group-hover:text-sky-300'
-											: 'bg-slate-100 text-slate-700 group-hover:bg-sky-600 group-hover:text-white'
-							}`}>
+							<div
+								class={`flex items-center justify-center gap-2 rounded-xl py-2.5 font-mono text-xs font-semibold transition-all ${
+									isRunning
+										? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+										: isLocked
+											? isDark
+												? 'bg-zinc-800/40 text-zinc-600'
+												: 'bg-slate-200/50 text-slate-400'
+											: isDisabled
+												? isDark
+													? 'bg-zinc-800/60 text-zinc-500'
+													: 'bg-slate-200/70 text-slate-500'
+												: isDark
+													? 'bg-zinc-800 text-zinc-300 group-hover:bg-sky-500/20 group-hover:text-sky-300'
+													: 'bg-slate-100 text-slate-700 group-hover:bg-sky-600 group-hover:text-white'
+								}`}
+							>
 								{#if isRunning}
 									<RefreshCw class="h-3.5 w-3.5 animate-spin" />
 									<span>Running...</span>
+								{:else if isDisabled}
+									<Lock class="h-3.5 w-3.5" />
+									<span>Belum Tersedia</span>
 								{:else}
 									<Play class="h-3.5 w-3.5 fill-current" />
 									<span>Select Servers</span>
@@ -1411,62 +1756,109 @@
 		</div>
 
 		<!-- ── SYSTEM LOG PANEL ───────────────────────────────────────────── -->
-		<div class={`flex h-72 flex-col overflow-hidden rounded-2xl border shadow-2xl transition-colors ${
-			isDark ? 'border-zinc-800 bg-zinc-900/90' : 'border-slate-200 bg-white shadow-slate-200/50'
-		}`}>
-			<div class={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 font-mono text-xs ${
-				isDark ? 'border-zinc-800 bg-zinc-950' : 'border-slate-200 bg-slate-100'
-			}`}>
+		<div
+			class={`flex h-72 flex-col overflow-hidden rounded-2xl border shadow-2xl transition-colors ${
+				isDark ? 'border-zinc-800 bg-zinc-900/90' : 'border-slate-200 bg-white shadow-slate-200/50'
+			}`}
+		>
+			<div
+				class={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 font-mono text-xs ${
+					isDark ? 'border-zinc-800 bg-zinc-950' : 'border-slate-200 bg-slate-100'
+				}`}
+			>
 				<div class="flex items-center gap-2">
 					<Terminal class="h-4 w-4 text-amber-500" />
-					<span class={`font-bold ${isDark ? 'text-zinc-200' : 'text-slate-900'}`}>System Telemetry & Event Log</span>
-					<span class={`rounded-full px-2 py-0.5 text-[10px] ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-700'}`}>{filteredLogs.length} entries</span>
+					<span class={`font-bold ${isDark ? 'text-zinc-200' : 'text-slate-900'}`}
+						>System Telemetry & Event Log</span
+					>
+					<span
+						class={`rounded-full px-2 py-0.5 text-[10px] ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-700'}`}
+						>{filteredLogs.length} entries</span
+					>
 				</div>
 				<div class="flex items-center gap-2">
-					<div class={`flex items-center rounded-lg border p-0.5 text-[11px] ${
-						isDark ? 'border-zinc-800 bg-zinc-900' : 'border-slate-300 bg-white'
-					}`}>
+					<div
+						class={`flex items-center rounded-lg border p-0.5 text-[11px] ${
+							isDark ? 'border-zinc-800 bg-zinc-900' : 'border-slate-300 bg-white'
+						}`}
+					>
 						{#each ['all', 'info', 'warn', 'error', 'success'] as const as lvl (lvl)}
-							<button onclick={() => (logFilter = lvl)} class={`cursor-pointer rounded-md px-2 py-1 font-semibold uppercase transition-colors ${
-								logFilter === lvl
-									? isDark ? 'bg-zinc-800 text-amber-400 shadow-2xs' : 'bg-slate-200 text-amber-700 shadow-2xs font-bold'
-									: isDark ? 'text-zinc-500 hover:text-zinc-300' : 'text-slate-500 hover:text-slate-900'
-							}`}>
+							<button
+								onclick={() => (logFilter = lvl)}
+								class={`cursor-pointer rounded-md px-2 py-1 font-semibold uppercase transition-colors ${
+									logFilter === lvl
+										? isDark
+											? 'bg-zinc-800 text-amber-400 shadow-2xs'
+											: 'bg-slate-200 font-bold text-amber-700 shadow-2xs'
+										: isDark
+											? 'text-zinc-500 hover:text-zinc-300'
+											: 'text-slate-500 hover:text-slate-900'
+								}`}
+							>
 								{lvl}
 							</button>
 						{/each}
 					</div>
-					<button onclick={clearLogs} class={`cursor-pointer rounded-lg p-1.5 transition-colors ${
-						isDark ? 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-800'
-					}`} title="Clear Logs">
+					<button
+						onclick={clearLogs}
+						class={`cursor-pointer rounded-lg p-1.5 transition-colors ${
+							isDark
+								? 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+								: 'text-slate-500 hover:bg-slate-200 hover:text-slate-800'
+						}`}
+						title="Clear Logs"
+					>
 						<Trash2 class="h-3.5 w-3.5" />
 					</button>
 				</div>
 			</div>
 
-			<div bind:this={logsContainer} class={`flex-1 space-y-1.5 overflow-y-auto p-4 font-mono text-xs ${
-				isDark ? 'bg-zinc-950/90' : 'bg-slate-50'
-			}`}>
+			<div
+				bind:this={logsContainer}
+				class={`flex-1 space-y-1.5 overflow-y-auto p-4 font-mono text-xs ${
+					isDark ? 'bg-zinc-950/90' : 'bg-slate-50'
+				}`}
+			>
 				{#if filteredLogs.length === 0}
-					<div class={`py-8 text-center italic ${isDark ? 'text-zinc-600' : 'text-slate-400'}`}>No logs matching filter '{logFilter}'.</div>
+					<div class={`py-8 text-center italic ${isDark ? 'text-zinc-600' : 'text-slate-400'}`}>
+						No logs matching filter '{logFilter}'.
+					</div>
 				{:else}
 					{#each filteredLogs as log (log.id)}
-						<div class={`flex items-start gap-3 rounded px-1.5 py-0.5 leading-relaxed ${
-							isDark ? 'hover:bg-zinc-900/50' : 'hover:bg-slate-200/60'
-						}`}>
-							<span class={`shrink-0 select-none ${isDark ? 'text-zinc-600' : 'text-slate-400'}`}>{log.timestamp}</span>
-							<span class={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-								log.level === 'error' ? 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
-								: log.level === 'warn' ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-								: log.level === 'success' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-								: isDark ? 'border-zinc-700 bg-zinc-800 text-zinc-400' : 'border-slate-300 bg-slate-200 text-slate-700'
-							}`}>{log.level}</span>
-							<span class={`break-all ${
-								log.level === 'error' ? 'text-red-700 dark:text-red-300 font-medium'
-								: log.level === 'warn' ? 'text-amber-800 dark:text-amber-200 font-medium'
-								: log.level === 'success' ? 'font-semibold text-emerald-800 dark:text-emerald-300'
-								: isDark ? 'text-zinc-300' : 'text-slate-800'
-							}`}>{log.text}</span>
+						<div
+							class={`flex items-start gap-3 rounded px-1.5 py-0.5 leading-relaxed ${
+								isDark ? 'hover:bg-zinc-900/50' : 'hover:bg-slate-200/60'
+							}`}
+						>
+							<span class={`shrink-0 select-none ${isDark ? 'text-zinc-600' : 'text-slate-400'}`}
+								>{log.timestamp}</span
+							>
+							<span
+								class={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+									log.level === 'error'
+										? 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
+										: log.level === 'warn'
+											? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+											: log.level === 'success'
+												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+												: isDark
+													? 'border-zinc-700 bg-zinc-800 text-zinc-400'
+													: 'border-slate-300 bg-slate-200 text-slate-700'
+								}`}>{log.level}</span
+							>
+							<span
+								class={`break-all ${
+									log.level === 'error'
+										? 'font-medium text-red-700 dark:text-red-300'
+										: log.level === 'warn'
+											? 'font-medium text-amber-800 dark:text-amber-200'
+											: log.level === 'success'
+												? 'font-semibold text-emerald-800 dark:text-emerald-300'
+												: isDark
+													? 'text-zinc-300'
+													: 'text-slate-800'
+								}`}>{log.text}</span
+							>
 						</div>
 					{/each}
 				{/if}
@@ -1480,8 +1872,8 @@
 				type="button"
 				onclick={openZoom}
 				class={`group relative inline-block cursor-zoom-in overflow-hidden rounded-2xl border p-2 transition-all duration-300 ${
-					isDark 
-						? 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/50 hover:shadow-xl hover:shadow-amber-500/5' 
+					isDark
+						? 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/50 hover:shadow-xl hover:shadow-amber-500/5'
 						: 'border-slate-200 bg-white hover:border-amber-500/50 hover:shadow-xl hover:shadow-slate-200'
 				}`}
 				title="Klik untuk memperbesar diagram"
@@ -1490,11 +1882,13 @@
 				<img
 					src={isDark ? 'infra-diagram_dark.svg' : 'infra-diagram_light.svg'}
 					alt="Infrastruktur Mivein Diagram"
-					class="max-w-full h-auto rounded-xl transition-transform duration-300 group-hover:scale-[1.01]"
+					class="h-auto max-w-full rounded-xl transition-transform duration-300 group-hover:scale-[1.01]"
 				/>
 
 				<!-- Hover Overlay Badge -->
-				<div class="absolute bottom-4 right-4 flex items-center gap-1.5 rounded-lg border border-zinc-700/60 bg-zinc-950/80 px-3 py-1.5 font-mono text-xs text-zinc-300 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity">
+				<div
+					class="absolute right-4 bottom-4 flex items-center gap-1.5 rounded-lg border border-zinc-700/60 bg-zinc-950/80 px-3 py-1.5 font-mono text-xs text-zinc-300 opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100"
+				>
 					<Activity class="h-3.5 w-3.5 text-amber-400" />
 					<span>Klik untuk Zoom</span>
 				</div>
@@ -1503,10 +1897,15 @@
 	</main>
 
 	<!-- ─── FOOTER ────────────────────────────────────────────────────────── -->
-	<footer class={`border-t px-4 py-3 text-center font-mono text-xs transition-colors ${
-		isDark ? 'border-zinc-800/80 bg-zinc-950 text-zinc-500' : 'border-slate-200 bg-slate-100 text-slate-500'
-	}`}>
-		Mivein Chaos Engineering &bull; Cloudflare CDN &bull; Nomad &bull; Proxmox &bull; PostgreSQL + Patroni
+	<footer
+		class={`border-t px-4 py-3 text-center font-mono text-xs transition-colors ${
+			isDark
+				? 'border-zinc-800/80 bg-zinc-950 text-zinc-500'
+				: 'border-slate-200 bg-slate-100 text-slate-500'
+		}`}
+	>
+		Mivein Chaos Engineering &bull; Cloudflare CDN &bull; Nomad &bull; Proxmox &bull; PostgreSQL +
+		Patroni
 	</footer>
 </div>
 
@@ -1523,28 +1922,51 @@
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
-		onkeydown={(e) => { if (e.key === 'Escape') onModalClose(); }}
+		onkeydown={(e) => {
+			if (e.key === 'Escape') onModalClose();
+		}}
 	>
 		<!-- Modal panel -->
-		<div class={`relative w-full max-w-2xl overflow-hidden rounded-2xl border shadow-2xl transition-colors ${
-			isDark ? 'border-zinc-700 bg-zinc-900 shadow-black/60' : 'border-slate-200 bg-white shadow-2xl'
-		}`}>
-
+		<div
+			class={`relative w-full max-w-2xl overflow-hidden rounded-2xl border shadow-2xl transition-colors ${
+				isDark
+					? 'border-zinc-700 bg-zinc-900 shadow-black/60'
+					: 'border-slate-200 bg-white shadow-2xl'
+			}`}
+		>
 			<!-- Modal header -->
-			<div class={`flex items-start justify-between gap-4 border-b px-6 py-4 ${isDark ? 'border-zinc-800' : 'border-slate-200'}`}>
+			<div
+				class={`flex items-start justify-between gap-4 border-b px-6 py-4 ${isDark ? 'border-zinc-800' : 'border-slate-200'}`}
+			>
 				<div class="space-y-1">
 					<div class="flex items-center gap-2">
-						<div class={`rounded-lg border p-1.5 ${selectedChaos.layer === 'proxmox' ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400' : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'}`}>
+						<div
+							class={`rounded-lg border p-1.5 ${selectedChaos.layer === 'proxmox' ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400' : 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400'}`}
+						>
 							<Icon class="h-4 w-4" />
 						</div>
-						<h2 class={`font-mono text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>{selectedChaos.name}</h2>
-						<span class={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${riskColor[selectedChaos.risk]}`}>{selectedChaos.risk} risk</span>
+						<h2
+							class={`font-mono text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}
+						>
+							{selectedChaos.name}
+						</h2>
+						<span
+							class={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${riskColor[selectedChaos.risk]}`}
+							>{selectedChaos.risk} risk</span
+						>
 					</div>
-					<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>{selectedChaos.description}</p>
+					<p class={`text-xs ${isDark ? 'text-zinc-400' : 'text-slate-600'}`}>
+						{selectedChaos.description}
+					</p>
 				</div>
-				<button onclick={onModalClose} class={`cursor-pointer rounded-lg p-1.5 transition-colors ${
-					isDark ? 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-800'
-				}`}>
+				<button
+					onclick={onModalClose}
+					class={`cursor-pointer rounded-lg p-1.5 transition-colors ${
+						isDark
+							? 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+							: 'text-slate-400 hover:bg-slate-100 hover:text-slate-800'
+					}`}
+				>
 					<X class="h-5 w-5" />
 				</button>
 			</div>
@@ -1553,8 +1975,13 @@
 			<div class="space-y-3 p-6">
 				<div class="flex items-center gap-2">
 					<Server class={`h-4 w-4 ${isDark ? 'text-zinc-400' : 'text-slate-500'}`} />
-					<span class={`text-sm font-semibold ${isDark ? 'text-zinc-200' : 'text-slate-800'}`}>Select Target Server</span>
-					<span class={`rounded-full px-2 py-0.5 font-mono text-[10px] ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-700'}`}>{compatibleServers.length} compatible</span>
+					<span class={`text-sm font-semibold ${isDark ? 'text-zinc-200' : 'text-slate-800'}`}
+						>Select Target Server</span
+					>
+					<span
+						class={`rounded-full px-2 py-0.5 font-mono text-[10px] ${isDark ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200 text-slate-700'}`}
+						>{compatibleServers.length} compatible</span
+					>
 				</div>
 
 				<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1571,32 +1998,44 @@
 										: 'border-slate-200 bg-slate-50/80 hover:border-slate-300 hover:bg-slate-100'
 							}`}
 						>
-							<div class={`mt-0.5 shrink-0 rounded-lg border p-2 ${
-								isSelected
-									? 'border-amber-500/40 bg-amber-500/20 text-amber-500'
-									: server.layer === 'proxmox'
-										? 'border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-										: 'border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400'
-							}`}>
+							<div
+								class={`mt-0.5 shrink-0 rounded-lg border p-2 ${
+									isSelected
+										? 'border-amber-500/40 bg-amber-500/20 text-amber-500'
+										: server.layer === 'proxmox'
+											? 'border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+											: 'border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+								}`}
+							>
 								<SrvIcon class="h-4 w-4" />
 							</div>
-							<div class="flex-1 min-w-0">
+							<div class="min-w-0 flex-1">
 								<div class="flex items-center gap-2">
-									<span class={`font-mono text-[9px] font-semibold uppercase tracking-wider ${server.layer === 'proxmox' ? 'text-indigo-600 dark:text-indigo-400' : 'text-sky-600 dark:text-sky-400'}`}>
+									<span
+										class={`font-mono text-[9px] font-semibold tracking-wider uppercase ${server.layer === 'proxmox' ? 'text-indigo-600 dark:text-indigo-400' : 'text-sky-600 dark:text-sky-400'}`}
+									>
 										{server.layer}
 									</span>
 									{#if isSelected}
 										<CheckCircle2 class="h-3.5 w-3.5 text-amber-500" />
 									{/if}
 								</div>
-								<p class={`text-sm font-semibold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>{server.label}</p>
-								<p class={`text-xs truncate ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>{server.sublabel}</p>
+								<p class={`text-sm font-semibold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}>
+									{server.label}
+								</p>
+								<p class={`truncate text-xs ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+									{server.sublabel}
+								</p>
 								<!-- Services pills -->
 								<div class="mt-2 flex flex-wrap gap-1">
 									{#each server.services as svc (svc)}
-										<span class={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
-											isDark ? 'border-zinc-700 bg-zinc-900 text-zinc-400' : 'border-slate-300 bg-white text-slate-600'
-										}`}>{svc}</span>
+										<span
+											class={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
+												isDark
+													? 'border-zinc-700 bg-zinc-900 text-zinc-400'
+													: 'border-slate-300 bg-white text-slate-600'
+											}`}>{svc}</span
+										>
 									{/each}
 								</div>
 							</div>
@@ -1606,20 +2045,29 @@
 			</div>
 
 			<!-- Modal footer -->
-			<div class={`flex items-center justify-between border-t px-6 py-4 ${isDark ? 'border-zinc-800' : 'border-slate-200'}`}>
-				<button onclick={onModalClose} class={`cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-medium transition-all ${
-					isDark ? 'border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700' : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
-				}`}>
+			<div
+				class={`flex items-center justify-between border-t px-6 py-4 ${isDark ? 'border-zinc-800' : 'border-slate-200'}`}
+			>
+				<button
+					onclick={onModalClose}
+					class={`cursor-pointer rounded-xl border px-4 py-2.5 text-xs font-medium transition-all ${
+						isDark
+							? 'border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+							: 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
+					}`}
+				>
 					Cancel
 				</button>
 
 				<button
 					onclick={onRunScenario}
 					disabled={!selectedServer}
-					class={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold uppercase tracking-wider transition-all ${
+					class={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold tracking-wider uppercase transition-all ${
 						selectedServer
 							? 'cursor-pointer bg-amber-500 text-zinc-950 shadow-lg hover:bg-amber-400 active:scale-95'
-							: isDark ? 'cursor-not-allowed bg-zinc-800 text-zinc-600' : 'cursor-not-allowed bg-slate-200 text-slate-400'
+							: isDark
+								? 'cursor-not-allowed bg-zinc-800 text-zinc-600'
+								: 'cursor-not-allowed bg-slate-200 text-slate-400'
 					}`}
 				>
 					{#if selectedServer}
@@ -1640,11 +2088,13 @@
 <!-- ═══════════════════════════════════════════════════════════════════════ -->
 {#if showZoomModal}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/90 backdrop-blur-md transition-all"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/90 p-4 backdrop-blur-md transition-all"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
-		onkeydown={(e) => { if (e.key === 'Escape') closeZoom(); }}
+		onkeydown={(e) => {
+			if (e.key === 'Escape') closeZoom();
+		}}
 	>
 		<!-- Container & Close Action -->
 		<div class="relative flex max-h-[95vh] max-w-[95vw] flex-col items-center justify-center">
@@ -1653,7 +2103,7 @@
 				<span>Diagram Infrastruktur Mivein ({isDark ? 'Dark Mode' : 'Light Mode'})</span>
 				<button
 					onclick={closeZoom}
-					class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800 transition-colors"
+					class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 transition-colors hover:bg-zinc-800"
 				>
 					<X class="h-4 w-4" />
 					<span>Tutup (Esc)</span>
@@ -1665,7 +2115,7 @@
 				<img
 					src={isDark ? 'infra-diagram_dark.svg' : 'infra-diagram_light.svg'}
 					alt="Infrastruktur Mivein Diagram Zoomed"
-					class="max-h-[85vh] w-auto object-contain rounded-xl"
+					class="max-h-[85vh] w-auto rounded-xl object-contain"
 				/>
 			</div>
 		</div>

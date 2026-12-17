@@ -17,7 +17,8 @@
 	let message = $state('');
 	let isLoading = $state(false);
 	let isSaving = $state(false);
-	let canUseApi = $derived(backendConnected && !isSaving && !isLoading);
+	let isDeleting = $state(false);
+	let canUseApi = $derived(backendConnected && !isSaving && !isLoading && !isDeleting);
 
 	async function readResponse(
 		response: Response
@@ -82,6 +83,49 @@
 		}
 	}
 
+	function fillRandomNote() {
+		const token = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0');
+		const now = new Date();
+		title = `Failover Test #${token}`;
+		content = `Uji persistensi Patroni (${now.toLocaleTimeString()} | ${now.toISOString()})`;
+	}
+
+	async function resetNotes() {
+		if (!backendConnected) {
+			message = 'Standalone Mode: penghapusan PostgreSQL tidak tersedia.';
+			return;
+		}
+		if (!window.confirm('Hapus seluruh catatan di PostgreSQL?')) return;
+		isDeleting = true;
+		message = '';
+		try {
+			const response = await fetch(`${env.API_BASE_URL}/api/v1/notes`, { method: 'DELETE' });
+			if (!response.ok) {
+				const payload = (await response.json().catch(() => ({}))) as { error?: string };
+				if (response.status === 503) {
+					throw new Error(
+						payload.error ?? 'PostgreSQL sementara tidak tersedia (503) saat failover.'
+					);
+				}
+				if (response.status === 404 || response.status === 405) {
+					throw new Error(
+						payload.error ?? `Endpoint reset catatan belum tersedia (${response.status}).`
+					);
+				}
+				throw new Error(payload.error ?? `Request failed (${response.status})`);
+			}
+			notes = [];
+			message = 'Seluruh catatan berhasil dihapus.';
+		} catch (error) {
+			message =
+				error instanceof Error
+					? error.message
+					: 'Penghapusan catatan gagal saat transisi failover.';
+		} finally {
+			isDeleting = false;
+		}
+	}
+
 	onMount(() => {
 		if (backendConnected) void loadNotes();
 	});
@@ -141,10 +185,22 @@
 			>{isSaving ? 'Menyimpan…' : 'Simpan ke PostgreSQL'}</button
 		>
 		<button
+			onclick={fillRandomNote}
+			disabled={isSaving}
+			class={`rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${isDark ? 'border-zinc-700 text-zinc-200 hover:bg-zinc-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+			>Isi Acak</button
+		>
+		<button
 			onclick={loadNotes}
 			disabled={!canUseApi}
 			class={`rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${isDark ? 'border-zinc-700 text-zinc-200' : 'border-slate-300 text-slate-700'}`}
 			>{isLoading ? 'Memuat…' : 'Muat Ulang Data'}</button
+		>
+		<button
+			onclick={resetNotes}
+			disabled={!canUseApi || notes.length === 0}
+			class={`rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${isDark ? 'border-rose-500/40 text-rose-300 hover:bg-rose-500/10' : 'border-rose-300 text-rose-700 hover:bg-rose-50'}`}
+			>{isDeleting ? 'Menghapus…' : 'Reset Semua'}</button
 		>
 	</div>
 
