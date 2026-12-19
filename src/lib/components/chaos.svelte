@@ -294,13 +294,13 @@
 			name: 'CPU & Memory Stress',
 			shortName: 'Resource Saturation',
 			description:
-				'Menyatukan tekanan CPU dan Memory untuk menguji metrik pemicu auto-scale pada Backend Bun dan PgBouncer sebelum alokasi Nomad kehabisan resource.',
+				'Menyatukan tekanan CPU dan Memory untuk menguji metrik pemicu auto-scale pada workload Nomad tanpa memasang chaosd.',
 			whatItTests: 'Auto-scale trigger metrics, Nomad allocation exhaustion',
 			icon: Cpu,
 			layer: 'nomad',
 			risk: 'medium',
-			compatibleServers: ['backend-bun', 'pgbouncer', 'nomad-autoscaler'],
-			enabled: false
+			compatibleServers: ['backend-bun', 'cloudflared', 'haproxy', 'pgbouncer'],
+			enabled: true
 		},
 		{
 			id: 'latency-injection',
@@ -773,6 +773,13 @@
 	let showServerModal = $state(false);
 	let showHaproxyRiskModal = $state(false);
 
+	// Optional cpu-memory-stress parameters
+	let stressMode = $state<'cpu' | 'memory' | 'both'>('both');
+	let cpuWorkers = $state(1);
+	let memoryMb = $state(128);
+	let stressDurationSec = $state(30);
+	const maxStressMemoryMb = $derived(selectedServer?.id === 'backend-bun' ? 256 : 128);
+
 	// Execution state
 	let activeScenario = $state<ActiveScenario | null>(null);
 	let activeId = $state<string | null>(null); // "chaosId:serverId"
@@ -926,6 +933,10 @@
 
 	function onServerSelect(server: ServerOption) {
 		selectedServer = server;
+		if (selectedChaos?.id === 'cpu-memory-stress') {
+			const maxMem = server.id === 'backend-bun' ? 256 : 128;
+			if (memoryMb > maxMem) memoryMb = maxMem;
+		}
 	}
 
 	function onModalClose() {
@@ -936,7 +947,11 @@
 
 	function onRequestInjectChaos() {
 		if (!selectedChaos || !selectedServer) return;
-		if (selectedChaos.id === 'container-kill' && selectedServer.id === 'haproxy') {
+		if (
+			(selectedChaos.id === 'container-kill' && selectedServer.id === 'haproxy') ||
+			(selectedChaos.id === 'cpu-memory-stress' &&
+				(selectedServer.id === 'haproxy' || selectedServer.id === 'pgbouncer'))
+		) {
 			showHaproxyRiskModal = true;
 			return;
 		}
@@ -960,7 +975,7 @@
 		const chaos = selectedChaos;
 		const server = selectedServer;
 		const id = `${chaos.id}:${server.id}`;
-		const DURATION = 25;
+		const DURATION = chaos.id === 'cpu-memory-stress' ? stressDurationSec : 25;
 
 		const scenario: ActiveScenario = {
 			chaosType: chaos,
@@ -990,14 +1005,20 @@
 
 		// Notify backend if connected
 		if (backendConnected) {
+			const injectPayload: Record<string, unknown> = {
+				chaosId: chaos.id,
+				targetId: server.id,
+				durationSec: DURATION
+			};
+			if (chaos.id === 'cpu-memory-stress') {
+				injectPayload.stressMode = stressMode;
+				injectPayload.cpuWorkers = cpuWorkers;
+				injectPayload.memoryMb = Math.min(memoryMb, server.id === 'backend-bun' ? 256 : 128);
+			}
 			fetch(`${env.API_BASE_URL}/api/v1/chaos/inject`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					chaosId: chaos.id,
-					targetId: server.id,
-					durationSec: DURATION
-				})
+				body: JSON.stringify(injectPayload)
 			})
 				.then(async (res) => {
 					if (!res.ok) {
@@ -2083,6 +2104,82 @@
 						</button>
 					{/each}
 				</div>
+
+				{#if selectedChaos.id === 'cpu-memory-stress'}
+					<div
+						class={`mt-4 space-y-3 rounded-xl border p-4 ${
+							isDark ? 'border-zinc-700/80 bg-zinc-800/40' : 'border-slate-200 bg-slate-50'
+						}`}
+					>
+						<div class="flex items-center gap-2">
+							<Cpu class={`h-4 w-4 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
+							<span class={`text-xs font-semibold ${isDark ? 'text-zinc-200' : 'text-slate-800'}`}
+								>Parameter Beban CPU & Memory</span
+							>
+						</div>
+						<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+							<label class="space-y-1 text-xs">
+								<span class={isDark ? 'text-zinc-400' : 'text-slate-600'}>Stress Mode</span>
+								<select
+									bind:value={stressMode}
+									class={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+										isDark
+											? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+											: 'border-slate-300 bg-white text-slate-900'
+									}`}
+								>
+									<option value="both">both (CPU + Memory)</option>
+									<option value="cpu">cpu</option>
+									<option value="memory">memory</option>
+								</select>
+							</label>
+							<label class="space-y-1 text-xs">
+								<span class={isDark ? 'text-zinc-400' : 'text-slate-600'}>Duration (5–120s)</span>
+								<input
+									type="number"
+									min="5"
+									max="120"
+									bind:value={stressDurationSec}
+									class={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+										isDark
+											? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+											: 'border-slate-300 bg-white text-slate-900'
+									}`}
+								/>
+							</label>
+							<label class="space-y-1 text-xs">
+								<span class={isDark ? 'text-zinc-400' : 'text-slate-600'}>CPU Workers (1–2)</span>
+								<input
+									type="number"
+									min="1"
+									max="2"
+									bind:value={cpuWorkers}
+									class={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+										isDark
+											? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+											: 'border-slate-300 bg-white text-slate-900'
+									}`}
+								/>
+							</label>
+							<label class="space-y-1 text-xs">
+								<span class={isDark ? 'text-zinc-400' : 'text-slate-600'}
+									>Memory MB (16–{maxStressMemoryMb})</span
+								>
+								<input
+									type="number"
+									min="16"
+									max={maxStressMemoryMb}
+									bind:value={memoryMb}
+									class={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
+										isDark
+											? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+											: 'border-slate-300 bg-white text-slate-900'
+									}`}
+								/>
+							</label>
+						</div>
+					</div>
+				{/if}
 			</div>
 
 			<!-- Modal footer -->
@@ -2168,14 +2265,14 @@
 							id="haproxy-risk-modal-title"
 							class={`font-mono text-sm font-bold ${isDark ? 'text-zinc-100' : 'text-slate-900'}`}
 						>
-							Konfirmasi Risiko Downtime Sementara — HAProxy
+							Konfirmasi Risiko Degradasi Layanan — {selectedServer.label}
 						</h3>
 					</div>
 				</div>
 				<button
 					type="button"
 					onclick={onCancelHaproxyRisk}
-					aria-label="Tutup peringatan risiko HAProxy"
+					aria-label="Tutup peringatan risiko single-replica"
 					class={`cursor-pointer rounded-lg p-1.5 transition-colors ${
 						isDark
 							? 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
@@ -2188,10 +2285,12 @@
 
 			<div class="space-y-3 px-6 py-5 text-xs leading-relaxed">
 				<p class={isDark ? 'text-zinc-300' : 'text-slate-700'}>
-					HAProxy hanya memiliki <strong>1 container aktif (<code>count = 1</code>)</strong> pada
-					cluster Nomad. Menjalankan skenario <strong>Container Kill (<code>SIGKILL</code>)</strong>
-					pada HAProxy akan menyebabkan <strong>jeda downtime sementara</strong> pada jalur trafik masuk
-					hingga Nomad mendeteksi kegagalan dan selesai me-restart container pengganti.
+					{selectedServer.label} hanya memiliki
+					<strong>1 container aktif (<code>count = 1</code>)</strong>
+					pada cluster Nomad. Menjalankan skenario <strong>{selectedChaos.name}</strong>
+					pada {selectedServer.label} dapat menyebabkan
+					<strong>degradasi layanan atau jeda downtime sementara</strong> hingga skenario selesai atau
+					container pulih.
 				</p>
 				<div
 					class={`rounded-xl border px-3.5 py-2.5 font-mono text-[11px] ${
